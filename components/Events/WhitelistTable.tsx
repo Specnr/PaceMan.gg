@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import Image from "next/image";
-import { timeToMs, uuidToHead } from "@/public/functions/frontendConverters";
+import PlayerHead from "@/components/PlayerHead";
+import { timeToMs } from "@/public/functions/frontendConverters";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle, faUser } from "@fortawesome/free-solid-svg-icons";
@@ -136,12 +136,11 @@ export default function WhitelistTable({ whitelist }: { whitelist: string[] }) {
                   aria-label={`View stats for ${player.username}`}
                 >
                   <div className="w-8 h-8 overflow-hidden">
-                    <Image
+                    <PlayerHead
                       alt={`${player.username}'s avatar`}
-                      src={uuidToHead(player.uuid)}
+                      uuid={player.uuid}
                       width={32}
                       height={32}
-                      unoptimized
                       className="w-full h-full object-cover"
                     />
                   </div>

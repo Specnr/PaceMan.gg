@@ -1,4 +1,4 @@
-import Image from "next/image";
+import PlayerHead from "@/components/PlayerHead";
 
 import {
   EVENT_ID_NAME,
@@ -6,7 +6,6 @@ import {
   msToTime,
   ordinalSuffix,
   placeToColor,
-  uuidToHead,
 } from "@/public/functions/frontendConverters";
 import { EventItem } from "../interfaces/Completion";
 import { useState } from "react";
@@ -58,12 +57,11 @@ export default function CompletionEntry(props: Props) {
             aria-label={`View stats for ${props.nickname}`}
           >
             <div className="w-8 h-8 overflow-hidden">
-              <Image
+              <PlayerHead
                 alt={`${props.nickname}'s avatar`}
-                src={uuidToHead(props.uuid)}
+                uuid={props.uuid}
                 width={32}
                 height={32}
-                unoptimized
                 className="w-full h-full object-cover"
               />
             </div>

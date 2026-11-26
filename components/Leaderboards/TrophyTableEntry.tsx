@@ -2,11 +2,10 @@ import {
   msToTime,
   ordinalSuffix,
   placeToColor,
-  uuidToHead,
 } from "@/public/functions/frontendConverters";
 import { TrophyEntry } from "../interfaces/TrophyEntry";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import PlayerHead from "@/components/PlayerHead";
 import { Tooltip } from "@heroui/react";
 import { useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -46,12 +45,11 @@ export default function TrophyTableEntry({ trophyEntry, placement }: Props) {
           aria-label={`View stats for ${trophyEntry.nickname}`}
         >
           <div className="w-8 h-8 overflow-hidden">
-            <Image
+            <PlayerHead
               alt={`${trophyEntry.nickname}'s avatar`}
-              src={uuidToHead(trophyEntry.uuid)}
+              uuid={trophyEntry.uuid}
               width={32}
               height={32}
-              unoptimized
               className="w-full h-full object-cover"
             />
           </div>

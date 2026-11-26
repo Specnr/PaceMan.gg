@@ -1,9 +1,8 @@
-import Image from "next/image";
+import PlayerHead from "@/components/PlayerHead";
 import {
   msToTime,
   ordinalSuffix,
   placeToColor,
-  uuidToHead,
 } from "@/public/functions/frontendConverters";
 import { useRouter } from "next/navigation";
 import { Ranking } from "../interfaces/Completion";
@@ -49,12 +48,11 @@ export default function RankingTableEntry({ ranking, placement }: Props) {
             aria-label={`View stats for ${ranking.nickname}`}
           >
             <div className="w-8 h-8 overflow-hidden">
-              <Image
+              <PlayerHead
                 alt={`${ranking.nickname}'s avatar`}
-                src={uuidToHead(ranking.uuid)}
+                uuid={ranking.uuid}
                 width={32}
                 height={32}
-                unoptimized
                 className="w-full h-full object-cover"
               />
             </div>

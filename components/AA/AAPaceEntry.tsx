@@ -1,9 +1,9 @@
-import Image from "next/image";
+import PlayerHead from "@/components/PlayerHead";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Tooltip } from "@heroui/react";
 import Link from "../Link";
-import { lastUpdatedDifference, msToTime, uuidToHead } from "@/public/functions/frontendConverters";
+import { lastUpdatedDifference, msToTime } from "@/public/functions/frontendConverters";
 import ADV_TO_NAME from "../../public/data/advancements.json";
 import { AAPace } from "../interfaces/Pace";
 import { advToIcon } from "@/public/functions/aa";
@@ -37,12 +37,11 @@ export default function AAPaceEntry(props: AAPace) {
             aria-label={`View stats for ${props.nickname}`}
           >
             <div className="w-7 h-7 overflow-hidden">
-              <Image
+              <PlayerHead
                 alt={`${props.nickname}'s avatar`}
-                src={uuidToHead(props.uuid)}
+                uuid={props.uuid}
                 width={28}
                 height={28}
-                unoptimized
                 className="w-full h-full object-cover"
               />
             </div>

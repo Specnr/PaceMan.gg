@@ -2,14 +2,13 @@ import {
   lastUpdatedDifference,
   msToTime,
   splitToIcon,
-  uuidToHead,
 } from "@/public/functions/frontendConverters";
 import { Pace } from "./interfaces/Pace";
 import Link from "./Link";
 import { useState } from "react";
 import { Tooltip, Chip } from "@heroui/react";
 import { useRouter } from "next/navigation";
-import Image from "next/image";
+import PlayerHead from "@/components/PlayerHead";
 import ItemEstimateTooltipContent from "./Leaderboards/ItemEstimateTooltipContent";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faChevronUp, faClock } from "@fortawesome/free-solid-svg-icons";
@@ -49,12 +48,11 @@ export default function PaceEntry(props: PaceEntryProps) {
             aria-label={`View stats for ${props.nickname}`}
           >
             <div className="w-8 h-8 relative">
-              <Image
+              <PlayerHead
                 alt={`${props.nickname}'s avatar`}
-                src={uuidToHead(props.uuid)}
+                uuid={props.uuid}
                 width={32}
                 height={32}
-                unoptimized
                 className="w-full h-full object-cover"
               />
             </div>

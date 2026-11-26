@@ -87,11 +87,6 @@ export const splitToIcon = (splitId: number) => {
   }
 };
 
-export const uuidToHead = (uuid: string): string => {
-  const endpoint = "https://mc-heads.net/avatar/";
-  return `${endpoint}${uuid}`;
-};
-
 export const uuidToSkin = (uuid: string): string => {
   const endpoint = "https://mc-heads.net/body/";
   return `${endpoint}${uuid}`;
