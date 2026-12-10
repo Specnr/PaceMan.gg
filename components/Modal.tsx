@@ -2,7 +2,7 @@ import { useState } from "react";
 import Link from "./Link";
 import { getTwitchOAuthURL } from "./twitch/Twitch-OAuth";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faKey, faTimes } from "@fortawesome/free-solid-svg-icons";
+import { faTimes } from "@fortawesome/free-solid-svg-icons";
 
 export default function Modal({ onClose }: { onClose: () => void }) {
   const [authToken, setAuthToken] = useState("");
@@ -14,7 +14,6 @@ export default function Modal({ onClose }: { onClose: () => void }) {
           {/* Header */}
           <div className="flex items-center justify-center p-5 border-b border-gray-700">
             <h3 className="text-2xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500">
-              <FontAwesomeIcon icon={faKey} className="mr-2" />
               Generate Access Token
             </h3>
             <button
