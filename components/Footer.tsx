@@ -11,7 +11,7 @@ import { IconProp } from "@fortawesome/fontawesome-svg-core";
 
 const Footer = () => {
   const pathname = usePathname();
-  const { openAuthModal } = useModal();
+  const { openAuthModal, openTutorialModal, openRulesModal } = useModal();
 
   const footerLinks = [
     {
@@ -26,25 +26,20 @@ const Footer = () => {
       isExternal: true,
       icon: faGithub as IconProp
     },
+  ];
+
+  const footerModals = [
     {
       name: "Tutorial",
-      link: "https://docs.google.com/document/d/1RgHUJhLvnUp0KtnCcdJEHCi6rn7naUqWwfe-0ntTAlo",
-      isExternal: true,
+      modal: openTutorialModal,
       icon: faBook as IconProp
     },
     {
       name: "Rules",
-      link: "https://docs.google.com/document/d/118WJx5C9giWHsdc-CShhoF_6yKrPsTFB_edGmtR9F-k",
-      isExternal: true,
+      modal: openRulesModal,
       icon: faScroll as IconProp
     },
-    {
-      name: "Privacy Policy",
-      link: "https://docs.google.com/document/d/1vybBwJT2vM7MWHP9Oc544a8WdGhjQWVA34o5Cx7N7YM",
-      isExternal: true,
-      icon: faShield as IconProp
-    },
-  ];
+  ]
 
   return (
     <div className="text-center">
@@ -76,6 +71,33 @@ const Footer = () => {
             )}
           </React.Fragment>
         ))}
+        <span className="text-gray-600 hidden md:inline">•</span>
+        {footerModals.map((modal, index) => (
+          <React.Fragment key={modal.name}>
+            <div className="flex items-center">
+              <button onClick={modal.modal} className="text-purple-400 hover:text-white underline-offset-2 hover:underline transition-colors duration-200 flex items-center">
+                <FontAwesomeIcon icon={modal.icon} className="mr-2 w-4 h-4" />
+                {modal.name}
+              </button>
+            </div>
+            {index < footerModals.length - 1 && (
+              <span className="text-gray-600 hidden md:inline">•</span>
+            )}
+          </React.Fragment>
+        ))}
+        <span className="text-gray-600 hidden md:inline">•</span>
+        <React.Fragment key="Privacy Policy">
+          <div className="flex items-center">
+            <Link
+              stay={true}
+              link="/privacy"
+              className="text-gray-300 hover:text-white transition-colors duration-200 flex items-center"
+            >
+              <FontAwesomeIcon icon={faShield as IconProp} className="mr-2 w-4 h-4" />
+              Privacy Policy
+            </Link>
+          </div>
+        </React.Fragment>
       </div>
 
       <div className="mt-4 text-xs text-gray-500">
