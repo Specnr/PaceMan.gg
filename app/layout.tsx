@@ -27,7 +27,7 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" className="scroll-smooth h-full">
-      <body className={`${inter.className} bg-gradient-to-b from-gray-900 to-gray-950 text-white h-full flex flex-col`}>
+      <body className={`${inter.className} bg-gradient-to-b from-gray-900 to-gray-950 text-white min-h-screen flex flex-col`}>
         <Providers>
           <ModalProvider>
             <div className="flex flex-col min-h-screen">
