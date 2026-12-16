@@ -30,7 +30,7 @@ export default function Modal({ onClose }: { onClose: () => void }) {
               <br/>
               <li>All completions must be done <b>while streaming on your live account</b> (either main or alt). If not live for the whole duration of the run, the completion will not be submitted by the tracker and may be removed if it is submitted anyway.</li>
               <br/>
-              <li>All runs <b>must have Any% category selected</b>, this is to ensure completions are autoretimed.</li>
+              <li>Unless running All Advancements (which requires the AA category), all runs <b>must have Any% category selected</b>, this is to ensure completions are autoretimed.</li>
               <br/>
               <li>You are strongly encouraged to <b>have VODs enabled on your Twitch account</b>. If any completion is deemed suspicious it will most likely be removed if we cannot review the run on your Twitch channel.</li>
               <br/>

@@ -56,7 +56,7 @@ export default function Modal({ onClose }: { onClose: () => void }) {
                   Ensure all of your mods are legal!
                 </Link>
               </li>
-              <li>Set your timer category on all instances to Any%.</li>
+              <li>Set your timer category on all instances to Any% or All Advancements depending on the category you are running.</li>
               <li className="font-bold">Please do this in incognito mode to avoid wrong Minecraft/Twitch account login.</li>
             </ul>
             <h3 className="text-xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500 mb-2">
