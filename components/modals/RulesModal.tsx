@@ -37,15 +37,23 @@ export default function Modal({ onClose }: { onClose: () => void }) {
               <li>All pace submissions or completions must be sent via an unedited version of the official PaceMan tracker. Any attempt to circumvent this will result in a permanent ban.</li>
               <br/>
               <li>
-                Please follow the&nbsp;
+                Please follow the SRC Minecraft&nbsp;
                 <Link
                   link="https://www.speedrun.com/mc?h=Any_Glitchless-Random_Seed-1.16&rules=game"
                   variant="subtle"
                   className="text-base underline"
                 >
-                  SRC Minecraft Any% ruleset
+                  Any% 
                 </Link>
-                , if you don't your run may be removed.
+                &nbsp;or&nbsp;
+                <Link
+                  link="https://www.speedrun.com/mc?h=all-advancements-rsg-1-16&x=xk9gz16d-p853vv0n.01343grl-789je4qn.klrw35m1&rules=category"
+                  variant="subtle"
+                  className="text-base underline"
+                >
+                  All Advancements
+                </Link>
+                &nbsp;ruleset, if you don't your run may be removed.
               </li>
               <br/>
               <li>"Pace Baiting" is not allowed. This is when a player intentionally does a first portal when they don't have enough resources and have no effective ways of getting more resources (ie 1 rod + 1 pearl) at a pingable pace just to get viewers.</li>
