@@ -1,5 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
+import useSWR from "swr";
+import { fetcher } from "@/public/functions/converters";
 import { useState, useEffect } from "react";
 
 import { Switch, Select, SelectItem, Tooltip, Input } from "@heroui/react";
@@ -18,7 +20,12 @@ dayjs.extend(utc);
 dayjs.extend(timezone);
 
 const filterTypes = new Set(["daily", "weekly", "monthly", "all", "trophy"]);
-const trophyOptions = ["current", "season 1", "season 2", "season 3", "season 4", "season 5", "season 6", "season 7", "season 8"];
+interface TrophySeasons {
+  current: { id: number | null; endsAt: string };
+  finalizing: number[];
+  published: { id: number; label: string }[];
+}
+
 const filters = ["daily", "weekly", "monthly", "all", "trophy"];
 
 const filterToDisplayName = (filter: string) => {
@@ -29,8 +36,19 @@ const filterToDisplayName = (filter: string) => {
 export default function LeaderboardClient({ filter }: { filter: string }) {
   const router = useRouter();
   const [showAll, setShowAll] = useState(false);
-  const [season, setSeason] = useState(trophyOptions[0]);
+  const [season, setSeason] = useState("current");
   const [date, setDate] = useState(dayjs().tz("America/Toronto"));
+
+  const isTrophy = filter === "trophy";
+  const { data: trophySeasons, error: seasonsError, mutate: retrySeasons } = useSWR<TrophySeasons>(
+    isTrophy ? "https://paceman.gg/api/us/trophy/seasons" : null,
+    fetcher,
+    { refreshInterval: 60_000, keepPreviousData: true }
+  );
+  const trophyOptions = [
+    { key: "current", label: "Current" },
+    ...(trophySeasons?.published ?? []).map(({ id, label }) => ({ key: "season " + id, label })),
+  ];
 
   useEffect(() => {
     if (!filterTypes.has(filter)) {
@@ -42,7 +60,6 @@ export default function LeaderboardClient({ filter }: { filter: string }) {
     return null;
   }
 
-  const isTrophy = filter === "trophy";
   const isAll = filter === "all";
 
   return (
@@ -85,8 +102,8 @@ export default function LeaderboardClient({ filter }: { filter: string }) {
                 className="w-full sm:w-40"
                 variant="bordered"
                 size="sm"
-                defaultSelectedKeys={[season]}
-                value={season}
+                selectedKeys={[season]}
+                aria-label="Trophy season"
                 onChange={(e) =>
                   e.target.value !== "" && setSeason(e.target.value)
                 }
@@ -94,9 +111,9 @@ export default function LeaderboardClient({ filter }: { filter: string }) {
                   trigger: "bg-gray-800/30"
                 }}
               >
-                {trophyOptions.map((to) => (
-                  <SelectItem key={to}>
-                    {to.charAt(0).toUpperCase() + to.slice(1)}
+                {trophyOptions.map(({ key, label }) => (
+                  <SelectItem key={key}>
+                    {label}
                   </SelectItem>
                 ))}
               </Select>
@@ -162,11 +179,22 @@ export default function LeaderboardClient({ filter }: { filter: string }) {
               </Tooltip>
             )}
           </div>
+          {isTrophy && Boolean(trophySeasons?.finalizing.length) && (
+            <p role="status" className="mt-2 text-sm text-gray-300">
+              {trophySeasons?.finalizing.map((id) => "Season " + id).join(", ")} · Finalizing
+            </p>
+          )}
+          {isTrophy && seasonsError && (
+            <p role="status" className="mt-2 text-sm text-gray-300">
+              Could not update trophy seasons.{" "}
+              <button type="button" className="underline" onClick={() => void retrySeasons()}>Retry</button>
+            </p>
+          )}
         </div>
 
         <div className="overflow-auto h-full">
           {isTrophy ? (
-            <TrophyLeaderboard season={season} />
+            <TrophyLeaderboard season={season} activeSeasonId={trophySeasons?.current.id} endsAt={trophySeasons?.current.endsAt} />
           ) : (
             <Leaderboard
               filter={filter}

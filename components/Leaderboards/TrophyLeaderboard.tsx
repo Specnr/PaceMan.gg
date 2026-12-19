@@ -1,6 +1,5 @@
 "use client";
 import useSWR from "swr";
-import dayjs from "dayjs";
 
 import { TrophyEntry } from "../interfaces/TrophyEntry";
 import TrophyTableEntry from "./TrophyTableEntry";
@@ -9,34 +8,26 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
 import { MessageSpinner } from "../MessageSpinner";
 
-export default function TrophyLeaderboard({ season }: { season: string }) {
-  const getNextSeasonEndDate = () => {
-    const now = dayjs();
-    const year = now.year();
+export default function TrophyLeaderboard({ season, activeSeasonId, endsAt }: {
+  season: string;
+  activeSeasonId?: number | null;
+  endsAt?: string;
+}) {
+  const endDate = endsAt ? new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium", timeZone: "America/Toronto",
+  }).format(new Date(new Date(endsAt).getTime() - 1)) : null;
+  const url = "https://paceman.gg/api/us/trophy?season=" + encodeURIComponent(season);
+  const cacheKey = season === "current" && activeSeasonId ? url + "&active=" + activeSeasonId : url;
 
-    const dates = [
-      dayjs(`${year}-02-01`).endOf("month"),
-      dayjs(`${year}-06-01`).endOf("month"),
-      dayjs(`${year}-10-01`).endOf("month"),
-      dayjs(`${year + 1}-02-01`).endOf("month"),
-    ];
-
-    return (dates.find((d) => d.isAfter(now)) || dates[0]).toDate().toLocaleDateString(undefined, {
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    });
-  };
-
-  const { data, isLoading, error } = useSWR(
-    `https://paceman.gg/api/us/trophy?season=${season}`,
+  const { data, isLoading, error } = useSWR<TrophyEntry[]>(
+    cacheKey,
     fetcher,
-    { revalidateOnFocus: false }
+    { revalidateOnFocus: false, refreshInterval: season === "current" ? 60_000 : 0 }
   );
-  const trophyData: TrophyEntry[] = data;
+  const trophyData = data;
 
   // Loading state
-  if (isLoading || !trophyData) {
+  if (!error && (isLoading || !trophyData)) {
     return (
       <div className="flex flex-col items-center justify-center py-16">
         <MessageSpinner />
@@ -45,7 +36,7 @@ export default function TrophyLeaderboard({ season }: { season: string }) {
   }
 
   // Error state
-  if (error) {
+  if (error || !trophyData) {
     return (
       <div className="flex flex-col items-center justify-center py-12 px-4">
         <FontAwesomeIcon icon={faExclamationTriangle} className="text-red-400 text-3xl mb-4" />
@@ -55,23 +46,27 @@ export default function TrophyLeaderboard({ season }: { season: string }) {
     );
   }
 
-  // Empty state
+  const seasonEnd = season === "current" && endDate && (
+    <p className="px-4 py-1 pb-3 text-sm text-gray-400 font-medium italic">
+      Season ends {endDate} (Toronto)
+    </p>
+  );
+
   if (trophyData.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-gray-300 text-lg mb-2">There are no trophy entries yet...</p>
-        <p className="text-gray-500 text-sm">Check back soon or try a different season</p>
+      <div>
+        {seasonEnd}
+        <div className="flex flex-col items-center justify-center py-16 text-center">
+          <p className="text-gray-300 text-lg mb-2">There are no trophy entries yet...</p>
+          <p className="text-gray-500 text-sm">Check back soon or try a different season</p>
+        </div>
       </div>
     );
   }
 
   return (
     <div className="w-full">
-      {season === "current" && (
-        <div className="px-4 py-1 pb-3 text-sm text-gray-400 font-medium italic">
-          Season ends {getNextSeasonEndDate()}
-        </div>
-      )}
+      {seasonEnd}
       <div className="overflow-y-auto max-h-[50vh] pb-4">
         <div className="grid grid-cols-[80px_1fr_60px] md:grid-cols-[80px_1fr_100px_100px_100px] text-xs uppercase tracking-wider text-gray-400 px-4 py-2">
           <div>Place</div>
