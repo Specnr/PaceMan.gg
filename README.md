@@ -52,7 +52,8 @@ After linking the primary, My Account offers one optional alternate. The
 same Twitch callback verifies both. POST /api/twitch/alt/link only begins
 OAuth. The session-bound, single-use flow selects the slot and the authenticated
 Helix response supplies the new ID. POST /api/twitch/alt/remove only clears
-the current alternate. Submitted IDs are stale-form checks. Neither action
+the current alternate. Remove the current alternate before linking a new one.
+Submitted IDs are stale-form checks. Neither action
 rotates a tracker token. Existing Users.alt values remain in use.
 
 Deploy the UserService change retiring /api/us/user/setalt and confirm it is
@@ -62,5 +63,5 @@ version may need to be restarted. No new Twitch redirect URI is required.
 
 Run npm run test:auth against disposable loopback MongoDB. For a manual check
 use two Twitch accounts. Try selecting the primary as the alternate, cancel
-replacement, then test linking and removing the second channel. Verify the
+authorization, then test linking and removing the second channel. Verify the
 tracker still works with the original token and the primary is unchanged.
