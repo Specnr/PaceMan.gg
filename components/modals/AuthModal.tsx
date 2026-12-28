@@ -23,10 +23,8 @@ const messages: Record<string, string> = {
     "We couldn't verify Minecraft Java Edition. Sign in with an account that owns the game and has a Java profile.",
   "primary-conflict":
     "That’s your primary Twitch account. Switch accounts on Twitch and try again.",
-  "same-alt":
-    "This channel is already your alternate. Switch accounts on Twitch to choose another.",
   "alt-conflict":
-    "This channel is your alternate. Remove or change your alternate before making it primary.",
+    "This channel is your alternate. Remove your alternate before making it primary.",
   failed: "We couldn't complete authorization. Please try again.",
 };
 
@@ -309,35 +307,22 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                       className="text-purple-400"
                     />
                     <span className="break-all">
-                      {account.alt.name || "ID " + account.alt.id}
+                      {account.alt.name || "Connected"}
                     </span>
-                    {!account.banned &&
-                      change !== "alt" &&
-                      change !== "remove" && (
-                        <>
-                          <button
-                            type="button"
-                            aria-label="Change alternate Twitch account"
-                            disabled={busy || !!token}
-                            onClick={() => setChange("alt")}
-                            className={connectionButton}
-                          >
-                            Change
-                          </button>
-                          <button
-                            type="button"
-                            disabled={busy || !!token}
-                            onClick={() => setChange("remove")}
-                            className="text-red-300 hover:underline disabled:opacity-40"
-                          >
-                            Remove
-                          </button>
-                        </>
-                      )}
+                    {!account.banned && change !== "remove" && (
+                      <button
+                        type="button"
+                        disabled={busy || !!token}
+                        onClick={() => setChange("remove")}
+                        className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 text-red-300 hover:bg-gray-600 disabled:opacity-40"
+                      >
+                        Remove
+                      </button>
+                    )}
                   </div>
                 )}
                 {!account.banned &&
-                  (change === "alt" ||
+                  ((change === "alt" && !account.alt) ||
                     (change === "remove" && account.alt)) && (
                     <>
                       {change === "remove" ? (
@@ -347,11 +332,9 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                         </p>
                       ) : (
                         <p className="text-gray-300">
-                          {account.alt
-                            ? "Authorize a new channel to replace this alternate. "
-                            : "Authorize the other channel you stream on. "}
-                          If Twitch shows your primary, switch accounts first.
-                          This channel can appear publicly with your Minecraft
+                          Authorize the other channel you stream on. If Twitch
+                          shows your primary, switch accounts first. This
+                          channel can appear publicly with your Minecraft
                           profile.
                         </p>
                       )}

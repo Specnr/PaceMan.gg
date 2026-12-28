@@ -41,6 +41,8 @@ test("PaceMan account lifecycle", async (t) => {
   });
   let owns = true;
   let twitchId = "123";
+  let channelLookups = 0;
+  let offline = false;
   const replies = {
     "/consumers/oauth2/v2.0/token": { access_token: "ms" },
     "/user/authenticate": { Token: "xbox" },
@@ -60,10 +62,13 @@ test("PaceMan account lifecycle", async (t) => {
       });
     if (path === "/helix/users") {
       const ids = new URL(url).searchParams.getAll("id");
-      if (ids.length)
+      if (ids.length) {
+        channelLookups++;
+        if (offline) throw Error("Twitch unavailable");
         return Response.json({
           data: ids.reverse().map((id) => ({ id, login: "legacy" + id })),
         });
+      }
       if (
         new URL(url).search ||
         options.headers.Authorization !== "Bearer twitch"
@@ -195,8 +200,37 @@ test("PaceMan account lifecycle", async (t) => {
       assert.equal((await users.findOne({})).accessCode, "old-token");
     },
   );
+  await t.test(
+    "existing sessions resolve numeric legacy alts, cache names and retry failed lookups",
+    async () => {
+      await login();
+      const id = digest(cookies.paceman_session);
+      await users.updateOne({}, { $set: { alt: 456 } });
+      const before = channelLookups;
+      offline = true;
+      assert.deepEqual((await call("session")).data.alt, {
+        id: "456",
+        name: null,
+      });
+      assert.equal((await call("session")).data.alt.name, null);
+      assert.equal(channelLookups, before + 1);
+      offline = false;
+      await sessions.updateOne(
+        { _id: id },
+        { $set: { "altLookup.retryAfter": new Date(0) } },
+      );
+      assert.deepEqual((await call("session")).data.alt, {
+        id: "456",
+        name: "legacy456",
+      });
+      assert.equal((await call("session")).data.alt.name, "legacy456");
+      assert.equal(channelLookups, before + 2);
+      await users.updateOne({}, { $set: { alt: "999" } });
+      await call("logout");
+    },
+  );
   const form = { uuid, expectedPrimary: "123", expectedAlt: "999" };
-  async function startAlt(fields = form) {
+  async function startAlt(fields = { ...form, expectedAlt: "" }) {
     const result = await call("connectAlt", fields);
     const url = new URL(result.url);
     assert.equal(url.origin, "https://id.twitch.tv");
@@ -235,8 +269,28 @@ test("PaceMan account lifecycle", async (t) => {
         ).url,
         /expired/,
       );
-      const q = await startAlt({ ...form, altId: "888", target: "primary" });
+      const otherSession = {
+        ...cookies,
+        paceman_session: "other-account-session",
+      };
+      await sessions.insertOne({
+        ...(await sessions.findOne({ _id: digest(cookies.paceman_session) })),
+        _id: digest(otherSession.paceman_session),
+      });
+      assert.match((await call("connectAlt", form)).url, /expired/);
+      assert.match(
+        (await call("connectAlt", { ...form, expectedAlt: "" })).url,
+        /expired/,
+      );
       assert.deepEqual(await users.findOne({}), old);
+      assert.match((await call("removeAlt", form)).url, /alt-removed/);
+      const q = await startAlt({
+        ...form,
+        expectedAlt: "",
+        altId: "888",
+        target: "primary",
+      });
+      assert.deepEqual(await users.findOne({}), { ...old, alt: null });
       const jar = { ...cookies };
       assert.match(
         (
@@ -253,7 +307,18 @@ test("PaceMan account lifecycle", async (t) => {
           .url,
         /alt-linked/,
       );
-      assert.deepEqual(await users.findOne({}), { ...old, alt: "777" });
+      assert.deepEqual(await users.findOne({}), {
+        ...old,
+        alt: "777",
+        altChannel: { id: "777", name: "runner" },
+      });
+      const before = channelLookups;
+      assert.deepEqual(
+        (await call("session", {}, {}, origin, otherSession)).data.alt,
+        { id: "777", name: "runner" },
+      );
+      assert.equal(channelLookups, before);
+      await call("logout", {}, {}, origin, otherSession);
       assert.deepEqual((await call("session")).data.alt, {
         id: "777",
         name: "runner",
@@ -273,7 +338,10 @@ test("PaceMan account lifecycle", async (t) => {
           .url,
         /alt-linked/,
       );
-      assert.deepEqual(await users.findOne({}), old);
+      assert.deepEqual(await users.findOne({}), {
+        ...old,
+        altChannel: { id: "999", name: "runner" },
+      });
       await call("logout");
     },
   );
@@ -281,10 +349,15 @@ test("PaceMan account lifecycle", async (t) => {
     "duplicates, cancellations, invalid identities, bans and stale flows leave links intact",
     async () => {
       await login();
+      twitchId = "999";
+      assert.match(
+        (await call("twitch", {}, await start("twitch"))).url,
+        /alt-conflict/,
+      );
+      assert.match((await call("removeAlt", form)).url, /alt-removed/);
       const old = await users.findOne({});
       for (const [id, expected] of [
         ["123", "primary-conflict"],
-        ["999", "same-alt"],
         ["invalid", "failed"],
       ]) {
         twitchId = id;
@@ -293,11 +366,6 @@ test("PaceMan account lifecycle", async (t) => {
           "/?account=" + expected,
         );
       }
-      twitchId = "999";
-      assert.match(
-        (await call("twitch", {}, await start("twitch"))).url,
-        /alt-conflict/,
-      );
       const { state } = await startAlt();
       assert.match(
         (await call("twitch", {}, { state, error: "access_denied" })).url,
@@ -310,11 +378,6 @@ test("PaceMan account lifecycle", async (t) => {
       assert.match((await call("removeAlt", form)).url, /expired/);
       await users.updateOne({}, { $set: { banned: false } });
       assert.deepEqual(await users.findOne({}), old);
-      q = await startAlt();
-      await call("removeAlt", form);
-      assert.match((await call("twitch", {}, q)).url, /expired/);
-      assert.deepEqual(await users.findOne({}), { ...old, alt: null });
-      await users.updateOne({}, { $set: { alt: "999" } });
       q = await startAlt();
       const oldJar = { ...cookies };
       await call("logout");
@@ -350,8 +413,15 @@ test("PaceMan account lifecycle", async (t) => {
         "/?account=alt-linked",
         "/?account=expired",
       ]);
-      assert.deepEqual(await users.findOne({}), { ...old, alt: "888" });
-      await users.updateOne({}, { $set: { alt: "999" } });
+      assert.deepEqual(await users.findOne({}), {
+        ...old,
+        alt: "888",
+        altChannel: { id: "888", name: "runner" },
+      });
+      assert.match(
+        (await call("removeAlt", { ...form, expectedAlt: "888" })).url,
+        /alt-removed/,
+      );
       twitchId = "123";
       await call("logout");
     },

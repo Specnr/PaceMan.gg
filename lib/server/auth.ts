@@ -88,6 +88,35 @@ export function endpoint(action: Action) {
         const session = await findSession(id);
         if (!session) return res.json(null);
         const user = await findPlayer(session.uuid);
+        // Older sessions and manual links may only have the Twitch ID.
+        const altId = user?.alt ? String(user.alt) : "";
+        let alt = session.alt?.id === altId ? session.alt : user?.altChannel;
+        if (
+          altId &&
+          alt?.id !== altId &&
+          !(
+            session.altLookup?.id === altId &&
+            session.altLookup.retryAfter > new Date()
+          )
+        ) {
+          alt = (await existingChannels([altId])).get(altId);
+          const { sessions } = await database();
+          await sessions
+            .updateOne(
+              { _id: id },
+              alt
+                ? { $set: { alt }, $unset: { altLookup: "" } }
+                : {
+                    $set: {
+                      altLookup: {
+                        id: altId,
+                        retryAfter: new Date(Date.now() + 60000),
+                      },
+                    },
+                  },
+            )
+            .catch(() => {});
+        }
         return res.json({
           username: session.username,
           uuid: session.uuid,
@@ -101,10 +130,10 @@ export function endpoint(action: Action) {
                 id: user.twitchId,
               }
             : null,
-          alt: user?.alt
+          alt: altId
             ? {
-                id: user.alt,
-                name: session.alt?.id === user.alt ? session.alt.name : null,
+                id: altId,
+                name: alt?.id === altId ? alt.name : null,
               }
             : null,
           hasToken: !!user?.hasToken,
@@ -151,8 +180,9 @@ export function endpoint(action: Action) {
           if (
             action !== "connect" &&
             (!expected?.twitchId ||
+              (action === "connectAlt" && expected.alt !== null) ||
               req.body.expectedPrimary !== expected.twitchId ||
-              req.body.expectedAlt !== (expected.alt ?? ""))
+              req.body.expectedAlt !== String(expected.alt ?? ""))
           )
             return void res.redirect(303, result(path, "expired"));
           if (action === "removeAlt") {
@@ -209,13 +239,13 @@ export function endpoint(action: Action) {
         const user = await findPlayer(player.uuid);
         const names = await existingChannels([
           ...(user?.twitchId && !user.twitchName ? [user.twitchId] : []),
-          ...(user?.alt ? [user.alt] : []),
+          ...(user?.alt ? [String(user.alt)] : []),
         ]);
         const key = random();
         await sessions.insertOne({
           ...player,
           twitch: names.get(user?.twitchId ?? "") ?? null,
-          alt: names.get(user?.alt ?? "") ?? null,
+          alt: names.get(String(user?.alt ?? "")) ?? null,
           _id: digest(key),
           createdAt: new Date(),
           expiresAt: new Date(Date.now() + lifetime * 1000),

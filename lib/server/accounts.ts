@@ -8,11 +8,12 @@ type Channel = { id: string; name: string };
 export type Connections = {
   _id: ObjectId;
   twitchId: string | null;
-  alt: string | null;
+  alt: string | number | null;
 };
 type Session = Player & {
   twitch?: Channel | null;
   alt?: Channel | null;
+  altLookup?: { id: string; retryAfter: Date };
   _id: string;
   createdAt: Date;
   expiresAt: Date;
@@ -28,7 +29,8 @@ type Flow = {
 type User = {
   uuid: string;
   twitchId?: string | null;
-  alt?: string | null;
+  alt?: string | number | null;
+  altChannel?: Channel;
   twitchName?: string;
   banned: boolean;
   accessCode?: string;
@@ -100,6 +102,7 @@ export async function findPlayer(uuid: string) {
           twitchId: 1,
           twitchName: 1,
           alt: 1,
+          altChannel: 1,
           tokenRevision: 1,
           hasToken: {
             $gt: [{ $strLenCP: { $ifNull: ["$accessCode", ""] } }, 0],
@@ -120,7 +123,7 @@ export async function removeAlt(expected: Connections) {
   const { users } = await database();
   const result = await users.updateOne(
     { ...expected, banned: false },
-    { $set: { alt: null } },
+    { $set: { alt: null }, $unset: { altChannel: "" } },
   );
   return result.modifiedCount === 1;
 }
@@ -142,13 +145,13 @@ export async function link(
       (existing.alt ?? null) !== expected.alt
     )
       return "expired";
-    if (alternate && !expected.twitchId) return "expired";
+    if (alternate && (!expected.twitchId || expected.alt !== null))
+      return "expired";
     if (alternate && twitch.id === expected.twitchId) return "primary-conflict";
-    if (twitch.id === expected.alt)
-      return alternate ? "same-alt" : "alt-conflict";
+    if (twitch.id === String(expected.alt)) return "alt-conflict";
     const update = await users.updateOne(
       { ...expected, banned: false },
-      { $set: alternate ? { alt: twitch.id } : fields },
+      { $set: alternate ? { alt: twitch.id, altChannel: twitch } : fields },
     );
     return update.matchedCount === 1 ? "open" : "expired";
   }

@@ -73,7 +73,6 @@ export function ModalProvider({ children }: { children: ReactNode }) {
         "cancelled",
         "failed",
         "primary-conflict",
-        "same-alt",
         "alt-conflict",
         "alt-linked",
         "alt-removed",
