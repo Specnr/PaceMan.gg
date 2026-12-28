@@ -12,6 +12,8 @@ import {
 import { useModal } from "@/app/context/ModalContext";
 import PlayerHead from "../PlayerHead";
 
+const connectionButton =
+  "ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600 disabled:opacity-40";
 const primary =
   "inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 font-semibold text-white shadow-lg hover:shadow-purple-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed";
 const messages: Record<string, string> = {
@@ -235,7 +237,7 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                         setChange(change === "primary" ? null : "primary")
                       }
                       disabled={busy || !!token}
-                      className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600"
+                      className={connectionButton}
                     >
                       {change === "primary" ? "Cancel" : "Change"}
                     </button>
@@ -294,9 +296,9 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                       type="button"
                       disabled={busy || !!token}
                       onClick={() => setChange("alt")}
-                      className="ml-auto text-purple-300 hover:underline disabled:opacity-40"
+                      className={connectionButton}
                     >
-                      + Add alt
+                      Add alt
                     </button>
                   )}
                 </div>
@@ -318,7 +320,7 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                             aria-label="Change alternate Twitch account"
                             disabled={busy || !!token}
                             onClick={() => setChange("alt")}
-                            className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600 disabled:opacity-40"
+                            className={connectionButton}
                           >
                             Change
                           </button>
