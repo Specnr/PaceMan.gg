@@ -11,7 +11,7 @@ const tabStyle = "px-4 py-2 rounded-md transition-colors duration-200 text-lg";
 const inactiveTabStyle = "text-gray-300 hover:text-white hover:bg-gray-800";
 
 export default function NavBar() {
-  const { account, openAuthModal } = useModal();
+  const { account, accountError, openAuthModal } = useModal();
   const profile = usePlayerProfile(account?.uuid);
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -78,6 +78,7 @@ export default function NavBar() {
         </div>
       )}
       <button
+        hidden={account === undefined && !accountError}
         onClick={() => {
           setIsMenuOpen(false);
           openAuthModal();
@@ -90,7 +91,13 @@ export default function NavBar() {
       >
         {account ? (
           <>
-            <PlayerHead profile={profile} width={26} height={26} alt="" />
+            <PlayerHead
+              profile={profile}
+              width={26}
+              height={26}
+              alt=""
+              hideUntilLoaded
+            />
             {profile?.username ?? account.username}
           </>
         ) : (

@@ -32,6 +32,7 @@ interface Props {
   width: number;
   height: number;
   className?: string;
+  hideUntilLoaded?: boolean;
 }
 
 export default function PlayerHead({
@@ -40,6 +41,7 @@ export default function PlayerHead({
   width,
   height,
   className,
+  hideUntilLoaded = false,
 }: Props) {
   const src = headSource(profile);
   const [loaded, setLoaded] = useState<string>();
@@ -55,7 +57,7 @@ export default function PlayerHead({
         role="img"
         data-head-pending={!profile || undefined}
         aria-label={alt}
-        className={`inline-block bg-gray-700 ${className ?? ""}`}
+        className={`inline-block ${hideUntilLoaded ? "invisible" : "bg-gray-700"} ${className ?? ""}`}
         style={{ width, height }}
       />
     );
@@ -69,7 +71,11 @@ export default function PlayerHead({
       height={height}
       className={className}
       unoptimized
-      style={{ imageRendering: "pixelated" }}
+      loading={hideUntilLoaded ? "eager" : undefined}
+      style={{
+        imageRendering: "pixelated",
+        visibility: hideUntilLoaded && loaded !== src ? "hidden" : undefined,
+      }}
       data-head-pending={loaded !== src || undefined}
       onLoad={() => setLoaded(src)}
       onError={() => setFailed(src)}
