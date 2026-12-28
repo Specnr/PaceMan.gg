@@ -3,7 +3,7 @@ import Completion from "@/components/interfaces/Completion";
 import CompletionEntry from "./CompletionEntry";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
-import { MessageSpinner } from "../MessageSpinner";
+import PlayerTable from "../PlayerTable";
 
 export default function CompletionTable({
   completions,
@@ -26,11 +26,7 @@ export default function CompletionTable({
   }
 
   if (isLoading || !completions) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <MessageSpinner />
-      </div>
-    );
+    return <PlayerTable />;
   }
 
   if (completions.length === 0) {
@@ -43,7 +39,7 @@ export default function CompletionTable({
   }
 
   return (
-    <div className="w-full">
+    <PlayerTable>
       <div className="overflow-y-auto max-h-[50vh] pb-4">
         <div className="grid grid-cols-[80px_1fr_80px] md:grid-cols-[80px_1fr_240px] text-xs uppercase tracking-wider text-gray-400 px-4 py-2">
           <div>Place</div>
@@ -68,6 +64,6 @@ export default function CompletionTable({
           );
         })}
       </div>
-    </div>
+    </PlayerTable>
   );
 }

@@ -28,6 +28,7 @@ type Action =
   | "removeAlt"
   | "microsoft"
   | "twitch"
+  | "refreshProfile"
   | "token"
   | "logout";
 const callbacks = ["microsoft", "twitch"];
@@ -140,6 +141,38 @@ export function endpoint(action: Action) {
           revision: user?.tokenRevision ?? 0,
         });
       }
+      if (action === "refreshProfile") {
+        const session = await findSession(id);
+        if (!session) return res.status(401).end();
+        if (session.uuid !== req.body?.uuid) return res.status(409).end();
+        const { client } = await database();
+        const profiles = client
+          .db()
+          .collection<{ _id: string; refreshAt?: number }>("MinecraftProfiles");
+        const key = session.uuid.replace(/-/g, "");
+        const now = Date.now();
+        // A single cooldown per player, even across browsers and sessions.
+        const updated = await profiles.updateOne(
+          { _id: key },
+          [
+            {
+              $set: {
+                refreshAt: {
+                  $cond: [
+                    { $lte: [{ $ifNull: ["$refreshAt", 0] }, now - 5 * 60000] },
+                    now,
+                    "$refreshAt",
+                  ],
+                },
+              },
+            },
+          ],
+          { upsert: true },
+        );
+        return res
+          .status(updated.modifiedCount || updated.upsertedCount ? 202 : 429)
+          .end();
+      }
       if (action === "token") {
         const session = await findSession(id);
         if (!session) return res.status(401).end();
@@ -235,7 +268,30 @@ export function endpoint(action: Action) {
           ),
         );
       if (action === "microsoft") {
-        const player = await minecraftIdentity(code, verifier);
+        const { texture, ...player } = await minecraftIdentity(code, verifier);
+        // Only publish verified public metadata. Cache failure must not block sign-in.
+        if (texture) {
+          const { client } = await database();
+          await client
+            .db()
+            .collection<{ _id: string }>("MinecraftProfiles")
+            .updateOne(
+              { _id: player.uuid.replace(/-/g, "") },
+              {
+                $set: {
+                  login: {
+                    username: player.username,
+                    texture,
+                    checked: Date.now(),
+                  },
+                },
+              },
+              { upsert: true },
+            )
+            .catch(() =>
+              console.warn("Could not seed Minecraft profile cache"),
+            );
+        }
         const user = await findPlayer(player.uuid);
         const names = await existingChannels([
           ...(user?.twitchId && !user.twitchName ? [user.twitchId] : []),

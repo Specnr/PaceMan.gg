@@ -150,7 +150,16 @@ export async function minecraftIdentity(code: string, code_verifier: string) {
   const uuid = profile.id
     .toLowerCase()
     .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
-  return { uuid, username: profile.name as string };
+  const active = Array.isArray(profile.skins)
+    ? profile.skins.find((skin: { state?: string }) => skin?.state === "ACTIVE")
+    : undefined;
+  const texture =
+    typeof active?.url === "string"
+      ? /^https?:\/\/textures\.minecraft\.net\/texture\/([a-f0-9]{40,64})$/.exec(
+          active.url,
+        )?.[1]
+      : undefined;
+  return { uuid, username: profile.name as string, texture };
 }
 
 // Older users only have an ID. A missing channel name must never block login.

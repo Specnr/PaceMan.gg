@@ -8,7 +8,7 @@ import Link from "./Link";
 import { useState } from "react";
 import { Tooltip, Chip } from "@heroui/react";
 import { useRouter } from "next/navigation";
-import PlayerHead from "@/components/PlayerHead";
+import PlayerHead, { usePlayerProfile } from "@/components/PlayerHead";
 import ItemEstimateTooltipContent from "./Leaderboards/ItemEstimateTooltipContent";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faChevronDown, faChevronUp, faClock } from "@fortawesome/free-solid-svg-icons";
@@ -19,6 +19,8 @@ interface PaceEntryProps extends Pace {
 }
 
 export default function PaceEntry(props: PaceEntryProps) {
+  const profile = usePlayerProfile(props.uuid, true);
+  const nickname = profile?.username ?? props.nickname;
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
   const [estimatedPace, setEstimatedPace] = useState(
@@ -44,13 +46,13 @@ export default function PaceEntry(props: PaceEntryProps) {
         <div className="flex items-center gap-3 min-w-0">
           <button
             className="transition-transform hover:scale-110 focus:outline-none hidden sm:block flex-shrink-0"
-            onClick={() => router.push(`/stats/player/${props.nickname}`)}
-            aria-label={`View stats for ${props.nickname}`}
+            onClick={() => router.push(`/stats/player/${nickname}`)}
+            aria-label={`View stats for ${nickname}`}
           >
             <div className="w-8 h-8 relative">
               <PlayerHead
-                alt={`${props.nickname}'s avatar`}
-                uuid={props.uuid}
+                alt={`${nickname}'s avatar`}
+                profile={profile}
                 width={32}
                 height={32}
                 className="w-full h-full object-cover"
@@ -63,10 +65,10 @@ export default function PaceEntry(props: PaceEntryProps) {
               link={`https://twitch.tv/${props.twitch}`}
               className={`${qualityClasses} ${liveStreamClasses} font-medium truncate max-w-full`}
             >
-              {props.nickname}
+              {nickname}
             </Link>
           ) : (
-            <span className={`${qualityClasses} font-medium truncate max-w-full`}>{props.nickname}</span>
+            <span className={`${qualityClasses} font-medium truncate max-w-full`}>{nickname}</span>
           )}
         </div>
 

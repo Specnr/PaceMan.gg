@@ -65,3 +65,24 @@ Run npm run test:auth against disposable loopback MongoDB. For a manual check
 use two Twitch accounts. Try selecting the primary as the alternate, cancel
 authorization, then test linking and removing the second channel. Verify the
 tracker still works with the original token and the primary is unchanged.
+
+## Player profiles
+
+Deploy UserService first. Forward GET /api/us/profiles and /api/us/heads/*.png
+to UserService and POST /api/account/refresh-profile to Next.js. Keep this
+POST same-origin and uncached. Use the same MongoDB database and
+MinecraftProfiles collection in both apps. The refresh button requests
+a new lookup for the signed-in UUID once per five minutes.
+
+Development defaults to http://localhost:8080/api/us. Set NEXT_PUBLIC_PROFILE_API
+before building to override this base without a trailing slash. Production
+defaults to /api/us. Check Any%, AA, trophies, rankings, completions, event
+whitelists and My Account. Profile requests run separately from pace polling.
+
+When no texture is available from UserService, PlayerHead temporarily loads
+the public UUID avatar from mc-heads.net with no referrer. The client waits
+for the initial profile response before using this fallback, unless that
+request fails. A cached texture always wins, including during revalidation.
+Rows with no custom skin may continue using MCHeads. Allow this origin in
+the image policy. Run node --import tsx --test tests/playerProfiles.test.cjs
+to check batching and source selection.

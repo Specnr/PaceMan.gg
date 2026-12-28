@@ -1,4 +1,4 @@
-import PlayerHead from "@/components/PlayerHead";
+import PlayerHead, { usePlayerProfile } from "@/components/PlayerHead";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Tooltip } from "@heroui/react";
@@ -14,6 +14,8 @@ import { faChevronDown, faChevronUp, faClock } from "@fortawesome/free-solid-svg
 import { SpriteIcon } from "../Common/SpriteIcon";
 
 export default function AAPaceEntry(props: AAPace) {
+  const profile = usePlayerProfile(props.uuid, true);
+  const nickname = profile?.username ?? props.nickname;
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
   const [estimatedPace, setEstimatedPace] = useState(lastUpdatedDifference(props.lastUpdated, props.currentTime));
@@ -33,13 +35,13 @@ export default function AAPaceEntry(props: AAPace) {
         <div className="flex items-center gap-2 min-w-0 overflow-hidden">
           <button
             className="transition-transform hover:scale-110 focus:outline-none flex-shrink-0"
-            onClick={() => router.push(`/stats/player/${props.nickname}`)}
-            aria-label={`View stats for ${props.nickname}`}
+            onClick={() => router.push(`/stats/player/${nickname}`)}
+            aria-label={`View stats for ${nickname}`}
           >
             <div className="w-7 h-7 overflow-hidden">
               <PlayerHead
-                alt={`${props.nickname}'s avatar`}
-                uuid={props.uuid}
+                alt={`${nickname}'s avatar`}
+                profile={profile}
                 width={28}
                 height={28}
                 className="w-full h-full object-cover"
@@ -52,10 +54,10 @@ export default function AAPaceEntry(props: AAPace) {
               link={`https://twitch.tv/${props.twitch}`}
               className={`${qualityClasses} ${liveStreamClasses} font-medium truncate max-w-full text-sm`}
             >
-              {props.nickname}
+              {nickname}
             </Link>
           ) : (
-            <span className={`${qualityClasses} font-medium truncate max-w-full text-sm`}>{props.nickname}</span>
+            <span className={`${qualityClasses} font-medium truncate max-w-full text-sm`}>{nickname}</span>
           )}
         </div>
 

@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { apiToPace, paceSort } from "@/public/functions/converters";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
-import { MessageSpinner } from "../MessageSpinner";
+import PlayerTable from "../PlayerTable";
 
 const fetcher = async (url: string) => {
   const data = await fetch(url).then((res) => res.json());
@@ -48,11 +48,7 @@ export default function PaceLeaderboard({
   }
 
   if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <MessageSpinner />
-      </div>
-    );
+    return <PlayerTable />;
   }
 
   if (!eventPaces || eventPaces.length === 0) {
@@ -65,7 +61,7 @@ export default function PaceLeaderboard({
   }
 
   return (
-    <div className="w-full">
+    <PlayerTable>
       <div className="overflow-y-auto max-h-[50vh] pb-4">
         <div className={`grid ${isAllVersion
           ? 'grid-cols-[1fr_1fr_80px] md:grid-cols-[1fr_1fr_120px_180px]'
@@ -76,12 +72,12 @@ export default function PaceLeaderboard({
           <div>Time</div>
         </div>
 
-        {eventPaces.map((pace: Pace, idx: number) => (
-          <div key={idx} className="border-b border-gray-700/50 last:border-0">
+        {eventPaces.map((pace: Pace) => (
+          <div key={pace.uuid} className="border-b border-gray-700/50 last:border-0">
             <PaceEntry {...pace} showVersion={isAllVersion} />
           </div>
         ))}
       </div>
-    </div>
+    </PlayerTable>
   );
 }

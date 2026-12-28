@@ -1,5 +1,5 @@
 "use client";
-import PlayerHead from "./PlayerHead";
+import PlayerHead, { usePlayerProfile } from "./PlayerHead";
 import { useModal } from "@/app/context/ModalContext";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -12,6 +12,7 @@ const inactiveTabStyle = "text-gray-300 hover:text-white hover:bg-gray-800";
 
 export default function NavBar() {
   const { account, openAuthModal } = useModal();
+  const profile = usePlayerProfile(account?.uuid);
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -89,8 +90,8 @@ export default function NavBar() {
       >
         {account ? (
           <>
-            <PlayerHead uuid={account.uuid} width={26} height={26} alt="" />
-            {account.username}
+            <PlayerHead profile={profile} width={26} height={26} alt="" />
+            {profile?.username ?? account.username}
           </>
         ) : (
           "Sign In"
