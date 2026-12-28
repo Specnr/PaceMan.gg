@@ -1,11 +1,17 @@
 "use client";
+import PlayerHead from "./PlayerHead";
+import { useModal } from "@/app/context/ModalContext";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faBars, faTimes } from "@fortawesome/free-solid-svg-icons";
 
+const tabStyle = "px-4 py-2 rounded-md transition-colors duration-200 text-lg";
+const inactiveTabStyle = "text-gray-300 hover:text-white hover:bg-gray-800";
+
 export default function NavBar() {
+  const { account, openAuthModal } = useModal();
   const pathname = usePathname();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
 
@@ -18,26 +24,28 @@ export default function NavBar() {
   ];
 
   return (
-    <div className="z-50">
+    <div className="z-50 flex w-full items-center justify-between">
       {/* Mobile menu button */}
       <button
-        className="md:hidden text-white p-2 focus:outline-none"
+        aria-label="Toggle navigation"
+        className="lg:hidden text-white p-2 focus:outline-none"
         onClick={() => setIsMenuOpen(!isMenuOpen)}
       >
         <FontAwesomeIcon icon={isMenuOpen ? faTimes : faBars} size="lg" />
       </button>
 
       {/* Desktop navigation */}
-      <div className="hidden md:flex items-center space-x-1">
+      <div className="hidden lg:flex items-center space-x-1">
         {navItems.map((item, index) => (
           <div key={item.path} className="flex items-center">
             <Link
               href={item.path}
               prefetch={false}
-              className={`px-4 py-2 rounded-md transition-colors duration-200 text-lg ${pathname === item.path
-                ? "text-purple-400 font-medium"
-                : "text-gray-300 hover:text-white hover:bg-gray-800"
-                }`}
+              className={`${tabStyle} ${
+                pathname === item.path
+                  ? "text-purple-400 font-medium"
+                  : inactiveTabStyle
+              }`}
             >
               {item.name}
             </Link>
@@ -50,16 +58,17 @@ export default function NavBar() {
 
       {/* Mobile navigation */}
       {isMenuOpen && (
-        <div className="md:hidden absolute top-12 left-0 bg-gray-900 border border-gray-800 rounded-md shadow-lg p-2 w-48">
+        <div className="lg:hidden absolute top-12 left-0 bg-gray-900 border border-gray-800 rounded-md shadow-lg p-2 w-48">
           {navItems.map((item) => (
             <Link
               key={item.path}
               href={item.path}
               prefetch={false}
-              className={`block px-4 py-2 rounded-md transition-colors duration-200 ${pathname === item.path
-                ? "text-purple-400 bg-gray-800 font-medium"
-                : "text-gray-300 hover:text-white hover:bg-gray-800"
-                }`}
+              className={`block px-4 py-2 rounded-md transition-colors duration-200 ${
+                pathname === item.path
+                  ? "text-purple-400 bg-gray-800 font-medium"
+                  : "text-gray-300 hover:text-white hover:bg-gray-800"
+              }`}
               onClick={() => setIsMenuOpen(false)}
             >
               {item.name}
@@ -67,6 +76,26 @@ export default function NavBar() {
           ))}
         </div>
       )}
+      <button
+        onClick={() => {
+          setIsMenuOpen(false);
+          openAuthModal();
+        }}
+        className={
+          account
+            ? `flex items-center gap-2 ${tabStyle} ${inactiveTabStyle}`
+            : "rounded-md bg-gradient-to-r from-purple-600 to-indigo-600 px-4 py-2 text-sm font-semibold shadow-lg hover:from-purple-700 hover:to-indigo-700"
+        }
+      >
+        {account ? (
+          <>
+            <PlayerHead uuid={account.uuid} width={26} height={26} alt="" />
+            {account.username}
+          </>
+        ) : (
+          "Sign In"
+        )}
+      </button>
     </div>
   );
 }

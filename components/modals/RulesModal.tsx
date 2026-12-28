@@ -1,11 +1,13 @@
+import { useModalTransition } from "./useModalTransition";
 import Link from "../Link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faTimes } from "@fortawesome/free-solid-svg-icons";
 
 export default function Modal({ onClose }: { onClose: () => void }) {
+  const { ref, dismiss } = useModalTransition<HTMLDivElement>(onClose);
   return (
-    <div className="flex justify-center items-center overflow-x-hidden overflow-y-auto fixed inset-0 z-[100] outline-none focus:outline-none bg-gray-900/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-4xl mx-auto slide-in">
+    <div ref={ref} className="modal-layer flex justify-center items-center overflow-x-hidden overflow-y-auto fixed inset-0 z-[100] outline-none focus:outline-none bg-gray-900/80 backdrop-blur-sm">
+      <div className="relative w-full max-w-4xl mx-auto modal-panel">
         <div className="bg-gray-800/90 text-white border border-gray-700 rounded-xl shadow-xl relative flex flex-col w-full outline-none focus:outline-none">
           {/* Header */}
           <div className="flex flex-col items-center justify-center p-5 border-b border-gray-700">
@@ -16,7 +18,7 @@ export default function Modal({ onClose }: { onClose: () => void }) {
               Effective date: 7th July 2024
             </p>
             <button
-              onClick={onClose}
+              onClick={() => dismiss()}
               className="absolute right-5 w-8 h-8 flex justify-center items-center rounded-full hover:bg-gray-700 transition-colors duration-200 text-gray-400 hover:text-white"
               aria-label="Close modal"
             >

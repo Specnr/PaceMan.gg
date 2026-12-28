@@ -3,7 +3,6 @@ import React from "react";
 import { usePathname } from 'next/navigation';
 import Link from "./Link";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faKey } from "@fortawesome/free-solid-svg-icons";
 import { faDiscord, faGithub } from "@fortawesome/free-brands-svg-icons";
 import { faBook, faScroll, faShield } from "@fortawesome/free-solid-svg-icons";
 import { useModal } from "@/app/context/ModalContext";
@@ -11,7 +10,7 @@ import { IconProp } from "@fortawesome/fontawesome-svg-core";
 
 const Footer = () => {
   const pathname = usePathname();
-  const { openAuthModal, openTutorialModal, openRulesModal } = useModal();
+  const { openTutorialModal, openRulesModal } = useModal();
 
   const footerLinks = [
     {
@@ -43,16 +42,6 @@ const Footer = () => {
 
   return (
     <div className="text-center">
-      <div className="mb-6">
-        <button
-          className="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white font-medium py-2 px-6 rounded-md transition-all duration-200 shadow-lg hover:shadow-purple-500/20"
-          onClick={openAuthModal}
-        >
-          <FontAwesomeIcon icon={faKey as IconProp} className="mr-2" />
-          Generate Access Token
-        </button>
-      </div>
-
       <div className="flex flex-wrap justify-center gap-2 md:gap-4 text-sm">
         {footerLinks.map((link, index) => (
           <React.Fragment key={link.name}>

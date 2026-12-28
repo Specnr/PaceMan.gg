@@ -64,8 +64,10 @@ export default function Home() {
                 While using our Services, we may also collect the following information:
               </p>
               <ul className="text-gray-300 mb-4 ml-4 text-base list-outside list-disc">
-                <li>Minecraft Account: Key Pair containing UUID data generated through Minecraft Service API</li>
-                <li>Twitch: User ID, User Name</li>
+                <li>Minecraft account UUID and username. We check Java Edition ownership at sign-in and discard Microsoft, Xbox and Minecraft access tokens.</li>
+                <li>Twitch ID and username. We discard the Twitch access token after linking.</li>
+                <li>A session cookie keeps you signed in for up to 30 days. We store a hash of the session identifier. Signing out ends that session.</li>
+                <li>Your separate PaceMan tracker access token stays active until replaced or disabled.</li>
               </ul>
               <br/>
               <h3 className="text-3xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500 mb-5">

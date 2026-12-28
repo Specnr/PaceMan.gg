@@ -1,94 +1,343 @@
-import { useState } from "react";
-import Link from "../Link";
-import { getTwitchOAuthURL } from "../twitch/Twitch-OAuth";
+import { useModalTransition } from "./useModalTransition";
+import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTimes } from "@fortawesome/free-solid-svg-icons";
+import { faMicrosoft, faTwitch } from "@fortawesome/free-brands-svg-icons";
+import {
+  faTimes,
+  faCopy,
+  faCheck,
+  faBan,
+  faKey,
+} from "@fortawesome/free-solid-svg-icons";
+import { useModal } from "@/app/context/ModalContext";
+import PlayerHead from "../PlayerHead";
 
-export default function Modal({ onClose }: { onClose: () => void }) {
-  const [authToken, setAuthToken] = useState("");
+const primary =
+  "inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 font-semibold text-white shadow-lg hover:shadow-purple-500/20 transition disabled:opacity-40 disabled:cursor-not-allowed";
+const messages: Record<string, string> = {
+  cancelled: "Authorization cancelled. No changes were made.",
+  expired: "This request expired or your account changed. Please try again.",
+  ownership:
+    "We couldn't verify Minecraft Java Edition. Sign in with an account that owns the game and has a Java profile.",
+  failed: "We couldn't complete authorization. Please try again.",
+};
 
+export default function AuthModal({ onClose }: { onClose: () => void }) {
+  const { account, accountError, refresh, notice, openTutorialModal } =
+    useModal();
+  const { ref: dialog, dismiss } = useModalTransition<HTMLDialogElement>(onClose);
+  const [error, setError] = useState(messages[notice] || "");
+  const [change, setChange] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [issued, setIssued] = useState<{
+    uuid: string;
+    token: string;
+    revision: number;
+  }>();
+  const [copied, setCopied] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [path, setPath] = useState("/");
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    setPath(location.pathname + location.search + location.hash);
+    return () => el.close();
+  }, []);
+  const token =
+    issued &&
+    issued.uuid === account?.uuid &&
+    issued.revision >= account.revision
+      ? issued.token
+      : null;
+  async function submit(logout = false) {
+    if (!account || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const response = await fetch(
+        logout ? "/api/auth/logout" : "/api/account/token",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            uuid: account.uuid,
+            revision: account.revision,
+            replace: account.hasToken,
+          }),
+        },
+      );
+      if (!response.ok) throw Error();
+      if (logout) {
+        await dismiss(() => void refresh());
+      } else {
+        const { token } = await response.json();
+        setIssued({
+          uuid: account.uuid,
+          token,
+          revision: account.revision + 1,
+        });
+        setConfirm(false);
+        await refresh();
+      }
+    } catch {
+      setConfirm(false);
+      setError(
+        logout
+          ? "Could not confirm logout. Please retry."
+          : "Could not confirm token generation. Check your account and wait five seconds before retrying.",
+      );
+      await refresh().catch(() => {});
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function copy() {
+    if (!token) return;
+    try {
+      await navigator.clipboard.writeText(token);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setError("Select the token and copy it manually.");
+    }
+  }
   return (
-    <div className="flex justify-center items-center overflow-x-hidden overflow-y-auto fixed inset-0 z-[100] outline-none focus:outline-none bg-gray-900/80 backdrop-blur-sm">
-      <div className="relative w-full max-w-4xl mx-auto slide-in">
-        <div className="bg-gray-800/90 text-white border border-gray-700 rounded-xl shadow-xl relative flex flex-col w-full outline-none focus:outline-none">
-          {/* Header */}
-          <div className="flex items-center justify-center p-5 border-b border-gray-700">
-            <h3 className="text-2xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500">
-              Generate Access Token
-            </h3>
-            <button
-              onClick={onClose}
-              className="absolute right-5 w-8 h-8 flex justify-center items-center rounded-full hover:bg-gray-700 transition-colors duration-200 text-gray-400 hover:text-white"
-              aria-label="Close modal"
-            >
-              <FontAwesomeIcon icon={faTimes} />
+    <dialog
+      ref={dialog}
+      aria-labelledby="account-heading"
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) void dismiss();
+      }}
+      onClick={(e) => {
+        if (e.target === dialog.current && !busy && !token) void dismiss();
+      }}
+      className="modal-layer modal-panel m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-gray-700 bg-gray-800 text-white shadow-xl backdrop:bg-gray-950/80 backdrop:backdrop-blur-sm"
+    >
+      <div className="divide-y divide-gray-700">
+        <div className="relative p-5 text-center">
+          <h2
+            id="account-heading"
+            className="px-6 text-xl sm:text-2xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-400"
+          >
+            {account ? "My Account" : "Sign In to PaceMan"}
+          </h2>
+          <button
+            aria-label="Close account"
+            disabled={busy}
+            onClick={() => dismiss()}
+            className="absolute top-5 right-3 size-8 rounded-full text-gray-400 hover:bg-gray-700 hover:text-white"
+          >
+            <FontAwesomeIcon icon={faTimes} />
+          </button>
+        </div>
+        {error && (
+          <p role="alert" className="p-4 text-sm text-amber-200">
+            {error}
+          </p>
+        )}
+        {accountError && !token ? (
+          <div className="p-6 text-center">
+            Unable to load your account.{" "}
+            <button className="text-purple-300" onClick={() => refresh()}>
+              Retry
             </button>
           </div>
-          <div className="flex divide-x divide-gray-700">
-            {/* Option 1 Body */}
-            <div className="p-6 flex flex-1 flex-col justify-center items-center">
-              <h3 className="text-xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500 mb-2">
-                Option 1
-              </h3>
-              <p className="text-gray-300 mb-4 text-base text-center">
-                Generate an Auth Token by logging in using your Microsoft Account.
-              </p>
-              <Link
-                link="https://auth.aristois.net/auth"
-                variant="subtle"
-                className="text-sm font-semibold shadow-sm bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white hover:shadow-purple-500/20 rounded px-1 py-0.5"
-              >
-                Microsoft Login
-              </Link>
-            </div>
-            {/* Option 2 Body */}
-            <div className="p-6 flex flex-1 flex-col justify-center items-center">
-              <h3 className="text-xl font-semibold bg-clip-text text-transparent bg-gradient-to-r from-purple-400 to-indigo-500 mb-2">
-                Option 2
-              </h3>
-              <p className="text-gray-300 mb-4 text-base text-center">
-                Generate an Auth Token by connecting to a Minecraft server in-game.
-              </p>
-              <p className="text-gray-300 text-sm">
-                <code className="rounded bg-gray-700 px-1 py-0.5">auth.aristois.net</code>
-              </p>
-            </div>
-          </div>
-          {/* Footer */}
-          <div className="p-6 border-t border-gray-700">
-            <p className="text-gray-300 mb-4 text-sm">
-              Enter your Minecraft Auth Token to generate an access token for PaceMan.
+        ) : account === undefined ? (
+          <p className="p-6 text-center">Loading account…</p>
+        ) : !account ? (
+          <form
+            method="post"
+            action="/api/auth/login"
+            className="space-y-5 p-6 text-center"
+          >
+            <input type="hidden" name="returnTo" value={path} />
+            <p className="text-gray-300">
+              Use the Microsoft account that owns your Minecraft Java Edition
+              profile.
             </p>
-            <div className="mb-6">
-              <input
-                className="w-full bg-gray-700 text-white border border-gray-600 rounded-md py-2 px-3 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-all duration-200"
-                placeholder="Minecraft Auth Token"
-                value={authToken}
-                onChange={(e) => setAuthToken(e.target.value)}
+            <button className={primary + " w-full"}>
+              <FontAwesomeIcon icon={faMicrosoft} />
+              Continue with Microsoft
+            </button>
+          </form>
+        ) : (
+          <>
+            <div className="flex items-center gap-4 p-6">
+              <PlayerHead
+                uuid={account.uuid}
+                alt=""
+                width={48}
+                height={48}
+                className="shadow-md"
               />
-              <p className="mt-2 text-xs text-gray-400">
-                Your token should be 6 characters long
-              </p>
+              <span className="text-xl font-semibold">{account.username}</span>
             </div>
-            <div className="flex p-6 items-center justify-center">
-              <a
-                className={`inline-flex items-center justify-center px-4 py-2 rounded-md font-medium shadow-sm transition-all duration-200 ${
-                  authToken.length === 6
-                    ? "bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white hover:shadow-purple-500/20"
-                    : "bg-gray-700 text-gray-400 cursor-not-allowed"
-                }`}
-                href={
-                  authToken.length === 6
-                    ? getTwitchOAuthURL(authToken).toString()
-                    : "#"
-                }
+            {account.banned && (
+              <div
+                role="alert"
+                className="bg-red-950/40 p-5 text-sm text-red-200"
               >
-                Generate Token
-              </a>
+                <strong>
+                  <FontAwesomeIcon icon={faBan} /> Your account is banned.
+                </strong>
+                <p className="mt-1">
+                  You can’t submit runs, change Twitch accounts or generate
+                  access tokens.
+                </p>
+              </div>
+            )}
+            <form
+              action="/api/twitch/link"
+              method="post"
+              className="space-y-3 p-6"
+            >
+              <input type="hidden" name="returnTo" value={path} />
+              <input type="hidden" name="uuid" value={account.uuid} />
+              <h3 className="font-semibold">Twitch Account</h3>
+              {account.twitch ? (
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <FontAwesomeIcon
+                    icon={faTwitch}
+                    className="text-purple-400"
+                  />
+                  <span className="break-all">
+                    {account.twitch.name || "ID " + account.twitch.id}
+                  </span>
+                  <span className="text-emerald-400">Connected</span>
+                  {!account.banned && (
+                    <button
+                      type="button"
+                      onClick={() => setChange(!change)}
+                      disabled={busy || !!token}
+                      className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600"
+                    >
+                      {change ? "Cancel" : "Change"}
+                    </button>
+                  )}
+                </div>
+              ) : account.banned ? (
+                <p className="text-gray-400">Not connected</p>
+              ) : (
+                <button className="w-full rounded-md bg-[#772ce8] py-2.5 font-semibold hover:bg-[#6524c8]">
+                  <FontAwesomeIcon icon={faTwitch} className="mr-2" />
+                  Link Twitch Account
+                </button>
+              )}
+              {change && account.twitch && !account.banned && (
+                <div className="space-y-2 text-sm text-gray-300">
+                  <p>
+                    Authorize your new streaming account on Twitch to replace
+                    this connection. Your tracker token will stay active.
+                  </p>
+                  <button
+                    disabled={busy || !!token}
+                    className="rounded-md bg-[#772ce8] px-3 py-2 font-semibold text-white"
+                  >
+                    Continue to Twitch
+                  </button>
+                </div>
+              )}
+            </form>
+            {!account.banned && (
+              <section className="space-y-3 p-6 text-sm">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-sm sm:text-base font-semibold">
+                    PaceMan Access Token
+                  </h3>
+                  {account.hasToken && (
+                    <span className="whitespace-nowrap text-emerald-400">
+                      ● Active
+                    </span>
+                  )}
+                </div>
+                {token ? (
+                  <>
+                    <p role="status" className="text-emerald-300">
+                      Your access token is ready.
+                    </p>
+                    <div className="flex gap-2">
+                      <input
+                        aria-label="Access token"
+                        readOnly
+                        value={token}
+                        onFocus={(e) => e.target.select()}
+                        className="min-w-0 flex-1 rounded-md bg-gray-950 p-2 font-mono"
+                      />
+                      <button
+                        onClick={copy}
+                        className="rounded-md bg-purple-600 px-3 hover:bg-purple-700"
+                      >
+                        <FontAwesomeIcon icon={copied ? faCheck : faCopy} />{" "}
+                        {copied ? "Copied!" : "Copy"}
+                      </button>
+                    </div>
+                    <p className="text-gray-300">
+                      Save this token in Jingle or PaceMan Tracker before
+                      closing. It’s only shown once.
+                    </p>
+                    <button
+                      onClick={() => dismiss(openTutorialModal)}
+                      className="text-purple-300 hover:underline"
+                    >
+                      View setup tutorial
+                    </button>
+                  </>
+                ) : confirm ? (
+                  <>
+                    <p className="text-amber-200">
+                      Your current token will stop working immediately. You’ll
+                      need to update it in Jingle or PaceMan Tracker.
+                    </p>
+                    <div className="flex justify-end gap-4">
+                      <button disabled={busy} onClick={() => setConfirm(false)}>
+                        Cancel
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => submit()}
+                        className={primary}
+                      >
+                        Replace Token
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    {!account.twitch && (
+                      <p className="text-gray-300">
+                        Link Twitch to enable live tracking and generate a
+                        token.
+                      </p>
+                    )}
+                    <button
+                      disabled={busy || !account.twitch}
+                      onClick={() =>
+                        account.hasToken ? setConfirm(true) : submit()
+                      }
+                      className={primary + " w-full"}
+                    >
+                      <FontAwesomeIcon icon={faKey} />
+                      {account.hasToken
+                        ? "Generate New Token"
+                        : "Generate Access Token"}
+                    </button>
+                  </>
+                )}
+              </section>
+            )}
+            <div className="p-4 text-center">
+              <button
+                disabled={busy}
+                onClick={() => submit(true)}
+                className="text-sm text-gray-400 hover:text-red-400"
+              >
+                Log Out
+              </button>
             </div>
-          </div>
-        </div>
+          </>
+        )}
       </div>
-    </div>
+    </dialog>
   );
 }

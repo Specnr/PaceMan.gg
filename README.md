@@ -8,3 +8,40 @@ This is a Next.js project, dev startup works as usual:
 npm i
 npm run dev
 ```
+
+## Local account testing
+
+Use Node 22 and a disposable MongoDB on loopback. In .env.local configure
+MICROSOFT_CLIENT_ID, MICROSOFT_CLIENT_SECRET, NEXT_PUBLIC_TWITCH_CLIENT_ID,
+TWITCH_SECRET and these exact web callbacks registered with the providers.
+
+    MICROSOFT_REDIRECT_URI=http://localhost:3000/api/auth/microsoft/callback
+    NEXT_PUBLIC_REDIRECT_URL=http://localhost:3000/api/twitch/oauth
+
+The Twitch exchange uses the same callback as authorization. TOKEN_REDIRECT_URL
+is obsolete. Use a process-level MONGO_URI override to keep local data isolated.
+
+    $env:MONGO_URI="mongodb://127.0.0.1:27017/paceman_local"
+    npm run dev
+
+Open http://localhost:3000. Sign in, link Twitch and generate a disposable key.
+Use a local gateway for tracker checks. Local keys cannot authenticate to production.
+For automated checks run npm run test:auth. This uses mocked providers and a
+random test database on 127.0.0.1, port 27017 or TEST_MONGO_PORT.
+
+## Before rollout
+
+- Deploy the EventGateway string-key check first. New linked users have no
+  accessCode until they generate one. Keep the existing tracker field and format.
+- Check Users for duplicate UUIDs after removing dashes and normalizing case.
+  Resolve ambiguous accounts individually. Never bulk-reset keys. Check that
+  any unique accessCode index permits multiple users without a key.
+- MongoDB must support computed find projections (4.4+). The service creates
+  a TTL index on Sessions.expiresAt and a case-insensitive unique index on
+  string Users.uuid values at first link. Verify index permissions and conflicts.
+- Register both production callbacks under https://paceman.gg. Route /api/auth/*,
+  /api/account/token and /api/twitch/* to Next.js without caching. Preserve
+  Origin and cookies, omit OAuth query strings from logs and rate-limit sign-in
+  starts at the reverse proxy. Keep the client secret server-side.
+- Verify an existing runner, a new runner, Game Pass, cancellation, and a banned
+  account before switching traffic. Test both Any% and AA with a local tracker.
