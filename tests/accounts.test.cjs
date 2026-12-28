@@ -52,14 +52,25 @@ test("PaceMan account lifecycle", async (t) => {
     "/minecraft/profile": { id: legacy, name: "Runner" },
     "/oauth2/token": { access_token: "twitch" },
   };
-  t.mock.method(global, "fetch", async (url) => {
+  t.mock.method(global, "fetch", async (url, options) => {
     const path = new URL(url).pathname;
     if (path === "/entitlements/mcstore")
       return Response.json({
         items: [{ name: owns ? "game_minecraft" : "game_minecraft_bedrock" }],
       });
-    if (path === "/helix/users")
+    if (path === "/helix/users") {
+      const ids = new URL(url).searchParams.getAll("id");
+      if (ids.length)
+        return Response.json({
+          data: ids.reverse().map((id) => ({ id, login: "legacy" + id })),
+        });
+      if (
+        new URL(url).search ||
+        options.headers.Authorization !== "Bearer twitch"
+      )
+        throw Error("Identity must come from the authorized user token alone");
       return Response.json({ data: [{ id: twitchId, login: "runner" }] });
+    }
     return Response.json(replies[path]);
   });
   let cookies = {};
@@ -167,6 +178,8 @@ test("PaceMan account lifecycle", async (t) => {
       assert.deepEqual(await users.findOne({}), { _id: insertedId, ...old });
       const account = (await call("session")).data;
       assert.equal(account.hasToken, true);
+      assert.deepEqual(account.alt, { id: "999", name: "legacy999" });
+      assert.equal(account.twitch.name, "legacy555");
       assert(!JSON.stringify(account).includes("old-token"));
       const q = await start("twitch");
       assert.match((await call("twitch", {}, q)).url, /open/);
@@ -180,6 +193,167 @@ test("PaceMan account lifecycle", async (t) => {
       await call("logout");
       assert.equal((await call("session", {}, {}, origin, saved)).data, null);
       assert.equal((await users.findOne({})).accessCode, "old-token");
+    },
+  );
+  const form = { uuid, expectedPrimary: "123", expectedAlt: "999" };
+  async function startAlt(fields = form) {
+    const result = await call("connectAlt", fields);
+    const url = new URL(result.url);
+    assert.equal(url.origin, "https://id.twitch.tv");
+    assert.equal(url.searchParams.get("force_verify"), "true");
+    return { code: "fake", state: url.searchParams.get("state") };
+  }
+  await t.test(
+    "direct requests cannot set an alt or change the callback purpose",
+    async () => {
+      assert.match((await call("connectAlt", form)).url, /expired/);
+      await login();
+      const old = await users.findOne({});
+      for (const action of ["connectAlt", "removeAlt"]) {
+        assert.equal(
+          (await call(action, form, {}, "https://foreign.example")).statusCode,
+          403,
+        );
+        for (const invalid of [
+          { uuid: randomUUID() },
+          { expectedAlt: "123" },
+          { expectedPrimary: "789" },
+          { expectedAlt: { $ne: null } },
+        ])
+          assert.match(
+            (await call(action, { ...form, ...invalid })).url,
+            /expired/,
+          );
+      }
+      assert.match(
+        (
+          await call(
+            "twitch",
+            {},
+            { code: "fake", state: "forged", altId: "888" },
+          )
+        ).url,
+        /expired/,
+      );
+      const q = await startAlt({ ...form, altId: "888", target: "primary" });
+      assert.deepEqual(await users.findOne({}), old);
+      const jar = { ...cookies };
+      assert.match(
+        (
+          await call("twitch", {}, q, origin, {
+            ...jar,
+            paceman_session: "different",
+          })
+        ).url,
+        /expired/,
+      );
+      twitchId = "777";
+      assert.match(
+        (await call("twitch", {}, { ...q, altId: "888", target: "primary" }))
+          .url,
+        /alt-linked/,
+      );
+      assert.deepEqual(await users.findOne({}), { ...old, alt: "777" });
+      assert.deepEqual((await call("session")).data.alt, {
+        id: "777",
+        name: "runner",
+      });
+      assert.match((await call("twitch", {}, q, origin, jar)).url, /expired/);
+      assert.match((await call("removeAlt", form)).url, /expired/);
+      assert.match(
+        (await call("removeAlt", { ...form, expectedAlt: "777", altId: "888" }))
+          .url,
+        /alt-removed/,
+      );
+      assert.deepEqual(await users.findOne({}), { ...old, alt: null });
+      assert.equal((await call("session")).data.alt, null);
+      twitchId = "999";
+      assert.match(
+        (await call("twitch", {}, await startAlt({ ...form, expectedAlt: "" })))
+          .url,
+        /alt-linked/,
+      );
+      assert.deepEqual(await users.findOne({}), old);
+      await call("logout");
+    },
+  );
+  await t.test(
+    "duplicates, cancellations, invalid identities, bans and stale flows leave links intact",
+    async () => {
+      await login();
+      const old = await users.findOne({});
+      for (const [id, expected] of [
+        ["123", "primary-conflict"],
+        ["999", "same-alt"],
+        ["invalid", "failed"],
+      ]) {
+        twitchId = id;
+        assert.equal(
+          (await call("twitch", {}, await startAlt())).url,
+          "/?account=" + expected,
+        );
+      }
+      twitchId = "999";
+      assert.match(
+        (await call("twitch", {}, await start("twitch"))).url,
+        /alt-conflict/,
+      );
+      const { state } = await startAlt();
+      assert.match(
+        (await call("twitch", {}, { state, error: "access_denied" })).url,
+        /cancelled/,
+      );
+      twitchId = "888";
+      let q = await startAlt();
+      await users.updateOne({}, { $set: { banned: true } });
+      assert.match((await call("twitch", {}, q)).url, /expired/);
+      assert.match((await call("removeAlt", form)).url, /expired/);
+      await users.updateOne({}, { $set: { banned: false } });
+      assert.deepEqual(await users.findOne({}), old);
+      q = await startAlt();
+      await call("removeAlt", form);
+      assert.match((await call("twitch", {}, q)).url, /expired/);
+      assert.deepEqual(await users.findOne({}), { ...old, alt: null });
+      await users.updateOne({}, { $set: { alt: "999" } });
+      q = await startAlt();
+      const oldJar = { ...cookies };
+      await call("logout");
+      assert.match(
+        (await call("twitch", {}, q, origin, oldJar)).url,
+        /expired/,
+      );
+      assert.deepEqual(await users.findOne({}), old);
+      twitchId = "123";
+    },
+  );
+  await t.test(
+    "expired and competing alt flows cannot overwrite the first successful change",
+    async () => {
+      await login();
+      const old = await users.findOne({});
+      const expired = await startAlt();
+      await sessions.updateOne(
+        { provider: "twitch-alt", sessionId: digest(cookies.paceman_session) },
+        { $set: { expiresAt: new Date(0) } },
+      );
+      twitchId = "888";
+      assert.match((await call("twitch", {}, expired)).url, /expired/);
+      assert.deepEqual(await users.findOne({}), old);
+      const q1 = await startAlt();
+      const jar = { ...cookies };
+      const q2 = await startAlt();
+      const results = await Promise.all([
+        call("twitch", {}, q1, origin, jar),
+        call("twitch", {}, q2),
+      ]);
+      assert.deepEqual(results.map((r) => r.url).sort(), [
+        "/?account=alt-linked",
+        "/?account=expired",
+      ]);
+      assert.deepEqual(await users.findOne({}), { ...old, alt: "888" });
+      await users.updateOne({}, { $set: { alt: "999" } });
+      twitchId = "123";
+      await call("logout");
     },
   );
   await t.test(
@@ -250,6 +424,10 @@ test("PaceMan account lifecycle", async (t) => {
       await users.deleteMany({});
       await login();
       const first = { ...tokenData, replace: false };
+      assert.match(
+        (await call("connectAlt", { ...form, expectedAlt: "" })).url,
+        /expired/,
+      );
       assert.equal((await call("token", first)).statusCode, 409);
       assert.equal(await users.countDocuments(), 0);
       assert.match(
@@ -257,6 +435,25 @@ test("PaceMan account lifecycle", async (t) => {
         /open/,
       );
       assert.equal((await users.findOne({ uuid })).accessCode, undefined);
+      const primary = twitchId;
+      twitchId = "4567";
+      assert.match(
+        (
+          await call(
+            "twitch",
+            {},
+            await startAlt({ uuid, expectedPrimary: primary, expectedAlt: "" }),
+          )
+        ).url,
+        /alt-linked/,
+      );
+      assert.equal((await users.findOne({ uuid })).accessCode, undefined);
+      await call("removeAlt", {
+        uuid,
+        expectedPrimary: primary,
+        expectedAlt: twitchId,
+      });
+      assert.equal((await users.findOne({ uuid })).alt, null);
       assert.equal((await call("token", first)).statusCode, 200);
       const id = digest(cookies.paceman_session);
       assert(await sessions.findOne({ _id: id }));

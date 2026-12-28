@@ -17,6 +17,7 @@ type Account = {
   username: string;
   banned: boolean;
   twitch: { id: string; name: string | null } | null;
+  alt: { id: string; name: string | null } | null;
   hasToken: boolean;
   revision: number;
 };
@@ -65,7 +66,18 @@ export function ModalProvider({ children }: { children: ReactNode }) {
     const status = url.searchParams.get("account");
     if (
       !status ||
-      !["open", "expired", "ownership", "cancelled", "failed"].includes(status)
+      ![
+        "open",
+        "expired",
+        "ownership",
+        "cancelled",
+        "failed",
+        "primary-conflict",
+        "same-alt",
+        "alt-conflict",
+        "alt-linked",
+        "alt-removed",
+      ].includes(status)
     )
       return;
     url.searchParams.delete("account");

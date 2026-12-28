@@ -1,25 +1,34 @@
-import { MongoClient } from "mongodb";
+import { MongoClient, type ObjectId } from "mongodb";
 import { randomInt } from "node:crypto";
 import { microsoftCallback, setting } from "./providers";
 
 export const lifetime = 30 * 86400;
 export type Player = { uuid: string; username: string };
+type Channel = { id: string; name: string };
+export type Connections = {
+  _id: ObjectId;
+  twitchId: string | null;
+  alt: string | null;
+};
 type Session = Player & {
-  twitch?: { id: string; name: string } | null;
+  twitch?: Channel | null;
+  alt?: Channel | null;
   _id: string;
   createdAt: Date;
   expiresAt: Date;
 };
 type Flow = {
   _id: string;
-  provider: "microsoft" | "twitch";
+  provider: "microsoft" | "twitch" | "twitch-alt";
+  expected?: Connections | null;
   sessionId: string;
   expiresAt: Date;
   returnTo: string;
 };
 type User = {
   uuid: string;
-  twitchId?: string;
+  twitchId?: string | null;
+  alt?: string | null;
   twitchName?: string;
   banned: boolean;
   accessCode?: string;
@@ -90,6 +99,7 @@ export async function findPlayer(uuid: string) {
           banned: 1,
           twitchId: 1,
           twitchName: 1,
+          alt: 1,
           tokenRevision: 1,
           hasToken: {
             $gt: [{ $strLenCP: { $ifNull: ["$accessCode", ""] } }, 0],
@@ -103,18 +113,46 @@ export async function findPlayer(uuid: string) {
   return matches[0] ?? null;
 }
 
-export async function link(uuid: string, twitch: { id: string; name: string }) {
+// Check both slots in the write itself. A stale tab or callback cannot overwrite
+// a different connection, including a simultaneous change of the primary.
+export async function removeAlt(expected: Connections) {
+  if (!expected.alt || !expected.twitchId) return false;
+  const { users } = await database();
+  const result = await users.updateOne(
+    { ...expected, banned: false },
+    { $set: { alt: null } },
+  );
+  return result.modifiedCount === 1;
+}
+
+export async function link(
+  uuid: string,
+  twitch: Channel,
+  expected: Connections | null,
+  alternate: boolean,
+) {
   const { users } = await database();
   const existing = await findPlayer(uuid);
-  if (existing?.banned) return false;
+  if (existing?.banned) return "expired";
   const fields = { twitchId: twitch.id, twitchName: twitch.name };
-  if (existing) {
+  if (expected) {
+    if (
+      !existing?._id.equals(expected._id) ||
+      (existing.twitchId ?? null) !== expected.twitchId ||
+      (existing.alt ?? null) !== expected.alt
+    )
+      return "expired";
+    if (alternate && !expected.twitchId) return "expired";
+    if (alternate && twitch.id === expected.twitchId) return "primary-conflict";
+    if (twitch.id === expected.alt)
+      return alternate ? "same-alt" : "alt-conflict";
     const update = await users.updateOne(
-      { _id: existing._id, banned: false },
-      { $set: fields },
+      { ...expected, banned: false },
+      { $set: alternate ? { alt: twitch.id } : fields },
     );
-    return update.matchedCount === 1;
+    return update.matchedCount === 1 ? "open" : "expired";
   }
+  if (alternate || existing) return "expired";
   // Require a unique UUID index before accepting first links.
   await users.createIndex(
     { uuid: 1 },
@@ -140,7 +178,7 @@ export async function link(uuid: string, twitch: { id: string; name: string }) {
     },
     { upsert: true, collation: uuidCollation },
   );
-  return result.upsertedCount === 1;
+  return result.upsertedCount === 1 ? "open" : "expired";
 }
 
 // Keep the tracker's existing 32-character alphanumeric format.

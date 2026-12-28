@@ -6,10 +6,12 @@ import {
   issue,
   lifetime,
   link,
+  removeAlt,
+  type Connections,
 } from "./accounts";
 import {
   authorization,
-  existingChannel,
+  existingChannels,
   digest,
   microsoftCallback,
   minecraftIdentity,
@@ -19,7 +21,15 @@ import {
 } from "./providers";
 
 type Action =
-  "session" | "login" | "connect" | "microsoft" | "twitch" | "token" | "logout";
+  | "session"
+  | "login"
+  | "connect"
+  | "connectAlt"
+  | "removeAlt"
+  | "microsoft"
+  | "twitch"
+  | "token"
+  | "logout";
 const callbacks = ["microsoft", "twitch"];
 function returnPath(value: unknown, origin: string) {
   if (
@@ -91,6 +101,12 @@ export function endpoint(action: Action) {
                 id: user.twitchId,
               }
             : null,
+          alt: user?.alt
+            ? {
+                id: user.alt,
+                name: session.alt?.id === user.alt ? session.alt.name : null,
+              }
+            : null,
           hasToken: !!user?.hasToken,
           revision: user?.tokenRevision ?? 0,
         });
@@ -111,49 +127,77 @@ export function endpoint(action: Action) {
       }
       const { sessions, flows } = await database();
       const flowCookie = name + "_flow";
-      if (action === "login" || action === "connect") {
+      if (
+        action === "login" ||
+        action === "connect" ||
+        action === "connectAlt" ||
+        action === "removeAlt"
+      ) {
         path = returnPath(req.body?.returnTo, origin);
         const provider = action === "login" ? "microsoft" : "twitch";
+        let expected: Connections | null = null;
         if (provider === "twitch") {
           const session = await findSession(id);
+          const user = session && (await findPlayer(session.uuid));
+          if (!session || session.uuid !== req.body?.uuid || user?.banned)
+            return void res.redirect(303, result(path, "expired"));
+          if (user)
+            expected = {
+              _id: user._id,
+              twitchId: user.twitchId ?? null,
+              alt: user.alt ?? null,
+            };
+          // Submitted IDs are only stale-form checks. Never use them as link targets.
           if (
-            !session ||
-            session.uuid !== req.body?.uuid ||
-            (await findPlayer(session.uuid))?.banned
+            action !== "connect" &&
+            (!expected?.twitchId ||
+              req.body.expectedPrimary !== expected.twitchId ||
+              req.body.expectedAlt !== (expected.alt ?? ""))
           )
-            return res.redirect(303, result(path, "expired"));
+            return void res.redirect(303, result(path, "expired"));
+          if (action === "removeAlt") {
+            const removed = expected && (await removeAlt(expected));
+            return void res.redirect(
+              303,
+              result(path, removed ? "alt-removed" : "expired"),
+            );
+          }
         }
         const verifier = random(),
           state = random();
         const url = authorization(provider, state, verifier);
         await flows.insertOne({
           _id: "flow:" + digest(state + ":" + verifier),
-          provider,
+          provider: action === "connectAlt" ? "twitch-alt" : provider,
+          expected,
           sessionId: id,
           returnTo: path,
           expiresAt: new Date(Date.now() + 600000),
         });
         res.setHeader("Set-Cookie", cookie(flowCookie, verifier, 600));
-        return res.redirect(303, url);
+        return void res.redirect(303, url);
       }
       const { state, code } = req.query;
       const verifier = req.cookies[flowCookie];
       if (!verifier || typeof state !== "string")
-        return res.redirect(303, result("/", "expired"));
+        return void res.redirect(303, result("/", "expired"));
       const flow = (
         await flows.findOneAndDelete({
           _id: "flow:" + digest(state + ":" + verifier),
-          provider: action,
+          provider:
+            action === "twitch"
+              ? { $in: ["twitch", "twitch-alt"] }
+              : "microsoft",
           sessionId: id,
           expiresAt: { $gt: new Date() },
         })
       ).value;
-      if (!flow) return res.redirect(303, result("/", "expired"));
+      if (!flow) return void res.redirect(303, result("/", "expired"));
       path = flow.returnTo;
       const cookies = [cookie(flowCookie, "", 0)];
       res.setHeader("Set-Cookie", cookies);
       if (typeof code !== "string" || !code)
-        return res.redirect(
+        return void res.redirect(
           303,
           result(
             path,
@@ -163,14 +207,15 @@ export function endpoint(action: Action) {
       if (action === "microsoft") {
         const player = await minecraftIdentity(code, verifier);
         const user = await findPlayer(player.uuid);
-        const twitch =
-          user?.twitchId && !user.twitchName
-            ? await existingChannel(user.twitchId)
-            : null;
+        const names = await existingChannels([
+          ...(user?.twitchId && !user.twitchName ? [user.twitchId] : []),
+          ...(user?.alt ? [user.alt] : []),
+        ]);
         const key = random();
         await sessions.insertOne({
           ...player,
-          twitch,
+          twitch: names.get(user?.twitchId ?? "") ?? null,
+          alt: names.get(user?.alt ?? "") ?? null,
           _id: digest(key),
           createdAt: new Date(),
           expiresAt: new Date(Date.now() + lifetime * 1000),
@@ -178,15 +223,41 @@ export function endpoint(action: Action) {
         if (id) await sessions.deleteOne({ _id: id });
         res.setHeader("Set-Cookie", [...cookies, cookie(name, key, lifetime)]);
       } else {
+        if (
+          flow.expected === undefined ||
+          (flow.provider !== "twitch" && flow.provider !== "twitch-alt")
+        )
+          return void res.redirect(303, result(path, "expired"));
+        const alternate = flow.provider === "twitch-alt";
         const twitch = await twitchIdentity(code);
         const session = await findSession(id);
-        if (!session || !(await link(session.uuid, twitch)))
-          return res.redirect(303, result(path, "expired"));
+        if (!session) return void res.redirect(303, result(path, "expired"));
+        const status = await link(
+          session.uuid,
+          twitch,
+          flow.expected,
+          alternate,
+        );
+        if (status !== "open")
+          return void res.redirect(303, result(path, status));
+        if (alternate) {
+          // Display cache only. A failed refresh must not invalidate a completed link.
+          await sessions
+            .updateOne({ _id: id }, { $set: { alt: twitch } })
+            .catch(() => {});
+          return void res.redirect(303, result(path, "alt-linked"));
+        }
       }
-      return res.redirect(303, result(path, "open"));
+      return void res.redirect(303, result(path, "open"));
     } catch (error) {
-      if (callback || action === "login" || action === "connect")
-        return res.redirect(
+      if (
+        callback ||
+        action === "login" ||
+        action === "connect" ||
+        action === "connectAlt" ||
+        action === "removeAlt"
+      )
+        return void res.redirect(
           303,
           result(path, error instanceof MissingGame ? "ownership" : "failed"),
         );

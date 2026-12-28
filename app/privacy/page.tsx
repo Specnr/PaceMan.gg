@@ -65,7 +65,7 @@ export default function Home() {
               </p>
               <ul className="text-gray-300 mb-4 ml-4 text-base list-outside list-disc">
                 <li>Minecraft account UUID and username. We check Java Edition ownership at sign-in and discard Microsoft, Xbox and Minecraft access tokens.</li>
-                <li>Twitch ID and username. We discard the Twitch access token after linking.</li>
+                <li>Twitch IDs and usernames for your primary and optional alternate channels. These links can appear publicly with your Minecraft profile. Removing an alternate channel preserves historical runs. We discard Twitch access tokens after linking.</li>
                 <li>A session cookie keeps you signed in for up to 30 days. We store a hash of the session identifier. Signing out ends that session.</li>
                 <li>Your separate PaceMan tracker access token stays active until replaced or disabled.</li>
               </ul>
