@@ -1,3 +1,4 @@
+import { useSWRConfig } from "swr";
 import { useModalTransition } from "./useModalTransition";
 import { useEffect, useState } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
@@ -10,7 +11,7 @@ import {
   faKey,
 } from "@fortawesome/free-solid-svg-icons";
 import { useModal } from "@/app/context/ModalContext";
-import PlayerHead from "../PlayerHead";
+import PlayerHead, { usePlayerProfile } from "../PlayerHead";
 
 const connectionButton =
   "ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600 disabled:opacity-40";
@@ -31,6 +32,31 @@ const messages: Record<string, string> = {
 export default function AuthModal({ onClose }: { onClose: () => void }) {
   const { account, accountError, refresh, notice, openTutorialModal } =
     useModal();
+  const profile = usePlayerProfile(account?.uuid);
+  const { mutate } = useSWRConfig();
+  const [skinStatus, setSkinStatus] = useState("");
+  async function refreshSkin() {
+    if (!account) return;
+    setSkinStatus("Requesting…");
+    try {
+      const result = await fetch("/api/account/refresh-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ uuid: account.uuid }),
+      });
+      if (result.status === 429)
+        return setSkinStatus("Try again in a few minutes.");
+      if (!result.ok) throw Error();
+      const id = account.uuid.replace(/-/g, "").toLowerCase();
+      await mutate(
+        (key) =>
+          Array.isArray(key) && key[0] === "minecraft-profile" && key[1] === id,
+      );
+      setSkinStatus("Refresh requested.");
+    } catch {
+      setSkinStatus("Couldn’t refresh. Try again.");
+    }
+  }
   const { ref: dialog, dismiss } =
     useModalTransition<HTMLDialogElement>(onClose);
   const [error, setError] = useState(messages[notice] || "");
@@ -188,13 +214,30 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
           <>
             <div className="flex items-center gap-4 p-6">
               <PlayerHead
-                uuid={account.uuid}
+                profile={profile}
                 alt=""
                 width={48}
                 height={48}
                 className="shadow-md"
               />
-              <span className="text-xl font-semibold">{account.username}</span>
+              <div>
+                <span className="text-xl font-semibold">
+                  {profile?.username ?? account.username}
+                </span>
+                <button
+                  type="button"
+                  disabled={skinStatus === "Requesting…" || profile?.pending}
+                  onClick={refreshSkin}
+                  className="block text-sm text-purple-400 hover:text-purple-300 disabled:text-gray-400"
+                >
+                  {profile?.pending ? "Refreshing…" : "Refresh skin and name"}
+                </button>
+                {skinStatus && (
+                  <span role="status" className="text-xs text-gray-400">
+                    {skinStatus}
+                  </span>
+                )}
+              </div>
             </div>
             {account.banned && (
               <div

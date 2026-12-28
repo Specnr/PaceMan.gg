@@ -1,4 +1,4 @@
-import PlayerHead from "@/components/PlayerHead";
+import PlayerHead, { usePlayerProfile } from "@/components/PlayerHead";
 import {
   msToTime,
   ordinalSuffix,
@@ -16,6 +16,8 @@ interface Props {
 }
 
 export default function RankingTableEntry({ ranking, placement }: Props) {
+  const profile = usePlayerProfile(ranking.uuid);
+  const nickname = profile?.username ?? ranking.nickname;
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -44,13 +46,13 @@ export default function RankingTableEntry({ ranking, placement }: Props) {
         <div className="flex items-center gap-3 min-w-0">
           <button
             className="transition-transform hover:scale-110 focus:outline-none hidden sm:block"
-            onClick={() => router.push(`/stats/player/${ranking.nickname}`)}
-            aria-label={`View stats for ${ranking.nickname}`}
+            onClick={() => router.push(`/stats/player/${nickname}`)}
+            aria-label={`View stats for ${nickname}`}
           >
             <div className="w-8 h-8 overflow-hidden">
               <PlayerHead
-                alt={`${ranking.nickname}'s avatar`}
-                uuid={ranking.uuid}
+                alt={`${nickname}'s avatar`}
+                profile={profile}
                 width={32}
                 height={32}
                 className="w-full h-full object-cover"
@@ -62,7 +64,7 @@ export default function RankingTableEntry({ ranking, placement }: Props) {
             className={`${placementClasses} truncate max-w-full`}
             style={{ color: placeToColor(placement) }}
           >
-            {ranking.nickname}
+            {nickname}
           </span>
         </div>
 

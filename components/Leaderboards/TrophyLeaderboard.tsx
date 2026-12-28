@@ -7,7 +7,7 @@ import TrophyTableEntry from "./TrophyTableEntry";
 import { fetcher } from "@/public/functions/converters";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
-import { MessageSpinner } from "../MessageSpinner";
+import PlayerTable from "../PlayerTable";
 
 export default function TrophyLeaderboard({ season }: { season: string }) {
   const getNextSeasonEndDate = () => {
@@ -37,11 +37,7 @@ export default function TrophyLeaderboard({ season }: { season: string }) {
 
   // Loading state
   if (isLoading || !trophyData) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <MessageSpinner />
-      </div>
-    );
+    return <PlayerTable />;
   }
 
   // Error state
@@ -66,7 +62,7 @@ export default function TrophyLeaderboard({ season }: { season: string }) {
   }
 
   return (
-    <div className="w-full">
+    <PlayerTable>
       {season === "current" && (
         <div className="px-4 py-1 pb-3 text-sm text-gray-400 font-medium italic">
           Season ends {getNextSeasonEndDate()}
@@ -83,10 +79,10 @@ export default function TrophyLeaderboard({ season }: { season: string }) {
 
         {trophyData.map((entry: TrophyEntry, idx: number) => (
           <div key={entry.uuid} className="border-b border-gray-700/50 last:border-0">
-            <TrophyTableEntry trophyEntry={entry} placement={idx + 1} />
+            <TrophyTableEntry archived={season !== "current"} trophyEntry={entry} placement={idx + 1} />
           </div>
         ))}
       </div>
-    </div>
+    </PlayerTable>
   );
 }

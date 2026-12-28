@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { AAPaceSort, apiToAAPace } from "@/public/functions/converters";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faExclamationTriangle } from "@fortawesome/free-solid-svg-icons";
-import { MessageSpinner } from "../MessageSpinner";
+import PlayerTable from "../PlayerTable";
 
 const fetcher = async (url: string) => {
   const data = await fetch(url).then((res) => res.json());
@@ -35,11 +35,7 @@ export default function AAPaceLeaderboard() {
   }
 
   if (isLoading) {
-    return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <MessageSpinner />
-      </div>
-    );
+    return <PlayerTable />;
   }
 
   if (!data || data.length === 0) {
@@ -52,7 +48,7 @@ export default function AAPaceLeaderboard() {
   }
 
   return (
-    <div className="w-full">
+    <PlayerTable>
       <div className="overflow-y-auto max-h-[50vh] pb-4">
         <div className="grid grid-cols-[120px_minmax(0,1fr)_80px] lg:grid-cols-[200px_minmax(0,1fr)_1fr_80px] text-xs uppercase tracking-wider text-gray-400 px-4 py-2">
           <div>Player</div>
@@ -61,12 +57,12 @@ export default function AAPaceLeaderboard() {
           <div>Time</div>
         </div>
 
-        {data.map((pace: AAPace, idx: number) => (
-          <div key={`aa-${idx}`} className="border-b border-gray-700/50 last:border-0">
+        {data.map((pace: AAPace) => (
+          <div key={pace.uuid} className="border-b border-gray-700/50 last:border-0">
             <AAPaceEntry {...pace} />
           </div>
         ))}
       </div>
-    </div>
+    </PlayerTable>
   );
 }

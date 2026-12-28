@@ -1,4 +1,4 @@
-import PlayerHead from "@/components/PlayerHead";
+import PlayerHead, { usePlayerProfile } from "@/components/PlayerHead";
 
 import {
   EVENT_ID_NAME,
@@ -23,6 +23,8 @@ interface Props {
 }
 
 export default function CompletionEntry(props: Props) {
+  const profile = usePlayerProfile(props.uuid);
+  const nickname = profile?.username ?? props.nickname;
   const router = useRouter();
   const [isExpanded, setIsExpanded] = useState(false);
 
@@ -53,13 +55,13 @@ export default function CompletionEntry(props: Props) {
         <div className="flex items-center gap-3 min-w-0">
           <button
             className="transition-transform hover:scale-110 focus:outline-none hidden sm:block"
-            onClick={() => router.push(`/stats/player/${props.nickname}`)}
-            aria-label={`View stats for ${props.nickname}`}
+            onClick={() => router.push(`/stats/player/${nickname}`)}
+            aria-label={`View stats for ${nickname}`}
           >
             <div className="w-8 h-8 overflow-hidden">
               <PlayerHead
-                alt={`${props.nickname}'s avatar`}
-                uuid={props.uuid}
+                alt={`${nickname}'s avatar`}
+                profile={profile}
                 width={32}
                 height={32}
                 className="w-full h-full object-cover"
@@ -71,7 +73,7 @@ export default function CompletionEntry(props: Props) {
             className={`${placementClasses} truncate max-w-full`}
             style={{ color: placeToColor(props.placement) }}
           >
-            {props.nickname}
+            {nickname}
           </span>
         </div>
 

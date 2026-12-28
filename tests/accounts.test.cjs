@@ -51,7 +51,16 @@ test("PaceMan account lifecycle", async (t) => {
       DisplayClaims: { xui: [{ uhs: "hash" }] },
     },
     "/authentication/login_with_xbox": { access_token: "mc" },
-    "/minecraft/profile": { id: legacy, name: "Runner" },
+    "/minecraft/profile": {
+      id: legacy,
+      name: "Runner",
+      skins: [
+        {
+          state: "ACTIVE",
+          url: "https://textures.minecraft.net/texture/" + "a".repeat(64),
+        },
+      ],
+    },
     "/oauth2/token": { access_token: "twitch" },
   };
   t.mock.method(global, "fetch", async (url, options) => {
@@ -131,11 +140,22 @@ test("PaceMan account lifecycle", async (t) => {
   async function login() {
     const res = await call("microsoft", {}, await start("microsoft"));
     assert.equal(res.url, "/aa?account=open");
+    const metadata = await db
+      .collection("MinecraftProfiles")
+      .findOne({ _id: legacy.toLowerCase() });
+    assert.deepEqual(Object.keys(metadata.login).sort(), [
+      "checked",
+      "texture",
+      "username",
+    ]);
+    assert.equal(metadata.login.texture, "a".repeat(64));
+    assert.equal(metadata.login.username, "Runner");
   }
   await t.test(
     "reject invalid state, cancellation, replay, foreign origin and Bedrock-only accounts",
     async () => {
       assert.equal((await call("session")).data, null);
+      assert.equal((await call("refreshProfile", { uuid })).statusCode, 401);
       assert.equal(
         (await call("login", {}, {}, "https://other.example")).statusCode,
         403,
@@ -182,6 +202,12 @@ test("PaceMan account lifecycle", async (t) => {
       await login();
       assert.deepEqual(await users.findOne({}), { _id: insertedId, ...old });
       const account = (await call("session")).data;
+      assert.equal(
+        (await call("refreshProfile", { uuid: randomUUID() })).statusCode,
+        409,
+      );
+      assert.equal((await call("refreshProfile", { uuid })).statusCode, 202);
+      assert.equal((await call("refreshProfile", { uuid })).statusCode, 429);
       assert.equal(account.hasToken, true);
       assert.deepEqual(account.alt, { id: "999", name: "legacy999" });
       assert.equal(account.twitch.name, "legacy555");
