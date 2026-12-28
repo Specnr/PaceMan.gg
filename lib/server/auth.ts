@@ -1,0 +1,196 @@
+import type { NextApiRequest, NextApiResponse } from "next";
+import {
+  database,
+  findPlayer,
+  findSession,
+  issue,
+  lifetime,
+  link,
+} from "./accounts";
+import {
+  authorization,
+  existingChannel,
+  digest,
+  microsoftCallback,
+  minecraftIdentity,
+  MissingGame,
+  random,
+  twitchIdentity,
+} from "./providers";
+
+type Action =
+  "session" | "login" | "connect" | "microsoft" | "twitch" | "token" | "logout";
+const callbacks = ["microsoft", "twitch"];
+function returnPath(value: unknown, origin: string) {
+  if (
+    typeof value !== "string" ||
+    !value.startsWith("/") ||
+    value.length > 2048
+  )
+    return "/";
+  const url = new URL(value, origin);
+  if (
+    url.origin !== origin ||
+    url.pathname.startsWith("//") ||
+    url.pathname.startsWith("/api/")
+  )
+    return "/";
+  return url.pathname + url.search + url.hash;
+}
+function result(path: string, status: string) {
+  const url = new URL(path, "https://paceman.gg");
+  url.searchParams.set("account", status);
+  return url.pathname + url.search + url.hash;
+}
+export function endpoint(action: Action) {
+  return async function handler(req: NextApiRequest, res: NextApiResponse) {
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    const callback = callbacks.includes(action);
+    const method = callback || action === "session" ? "GET" : "POST";
+    if (req.method !== method) {
+      res.setHeader("Allow", method);
+      return res.status(405).end();
+    }
+    let path = "/";
+    try {
+      const { origin, protocol, hostname } = microsoftCallback();
+      const secure = protocol === "https:";
+      if (!secure && hostname !== "localhost") throw Error("HTTPS required");
+      if (method === "POST" && req.headers.origin !== origin)
+        return res.status(403).end();
+      const name = (secure ? "__Host-" : "") + "paceman_session";
+      const cookie = (key: string, value: string, age: number) =>
+        key +
+        "=" +
+        value +
+        "; HttpOnly; SameSite=Lax; Path=/; Max-Age=" +
+        age +
+        (secure ? "; Secure" : "");
+      const raw = req.cookies[name];
+      const id = raw ? digest(raw) : "";
+      if (action === "logout") {
+        if (id) await (await database()).sessions.deleteOne({ _id: id });
+        res.setHeader("Set-Cookie", cookie(name, "", 0));
+        return res.status(204).end();
+      }
+      if (action === "session") {
+        const session = await findSession(id);
+        if (!session) return res.json(null);
+        const user = await findPlayer(session.uuid);
+        return res.json({
+          username: session.username,
+          uuid: session.uuid,
+          banned: !!user?.banned,
+          twitch: user?.twitchId
+            ? {
+                name:
+                  (session.twitch?.id === user.twitchId
+                    ? session.twitch.name
+                    : user.twitchName) || null,
+                id: user.twitchId,
+              }
+            : null,
+          hasToken: !!user?.hasToken,
+          revision: user?.tokenRevision ?? 0,
+        });
+      }
+      if (action === "token") {
+        const session = await findSession(id);
+        if (!session) return res.status(401).end();
+        const { revision, replace, uuid } = req.body ?? {};
+        if (
+          uuid !== session.uuid ||
+          !Number.isSafeInteger(revision) ||
+          typeof replace !== "boolean"
+        )
+          return res.status(409).end();
+        const token = await issue(session.uuid, revision, replace);
+        if (!token) return res.status(409).end();
+        return res.json({ token });
+      }
+      const { sessions, flows } = await database();
+      const flowCookie = name + "_flow";
+      if (action === "login" || action === "connect") {
+        path = returnPath(req.body?.returnTo, origin);
+        const provider = action === "login" ? "microsoft" : "twitch";
+        if (provider === "twitch") {
+          const session = await findSession(id);
+          if (
+            !session ||
+            session.uuid !== req.body?.uuid ||
+            (await findPlayer(session.uuid))?.banned
+          )
+            return res.redirect(303, result(path, "expired"));
+        }
+        const verifier = random(),
+          state = random();
+        const url = authorization(provider, state, verifier);
+        await flows.insertOne({
+          _id: "flow:" + digest(state + ":" + verifier),
+          provider,
+          sessionId: id,
+          returnTo: path,
+          expiresAt: new Date(Date.now() + 600000),
+        });
+        res.setHeader("Set-Cookie", cookie(flowCookie, verifier, 600));
+        return res.redirect(303, url);
+      }
+      const { state, code } = req.query;
+      const verifier = req.cookies[flowCookie];
+      if (!verifier || typeof state !== "string")
+        return res.redirect(303, result("/", "expired"));
+      const flow = (
+        await flows.findOneAndDelete({
+          _id: "flow:" + digest(state + ":" + verifier),
+          provider: action,
+          sessionId: id,
+          expiresAt: { $gt: new Date() },
+        })
+      ).value;
+      if (!flow) return res.redirect(303, result("/", "expired"));
+      path = flow.returnTo;
+      const cookies = [cookie(flowCookie, "", 0)];
+      res.setHeader("Set-Cookie", cookies);
+      if (typeof code !== "string" || !code)
+        return res.redirect(
+          303,
+          result(
+            path,
+            req.query.error === "access_denied" ? "cancelled" : "failed",
+          ),
+        );
+      if (action === "microsoft") {
+        const player = await minecraftIdentity(code, verifier);
+        const user = await findPlayer(player.uuid);
+        const twitch =
+          user?.twitchId && !user.twitchName
+            ? await existingChannel(user.twitchId)
+            : null;
+        const key = random();
+        await sessions.insertOne({
+          ...player,
+          twitch,
+          _id: digest(key),
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + lifetime * 1000),
+        });
+        if (id) await sessions.deleteOne({ _id: id });
+        res.setHeader("Set-Cookie", [...cookies, cookie(name, key, lifetime)]);
+      } else {
+        const twitch = await twitchIdentity(code);
+        const session = await findSession(id);
+        if (!session || !(await link(session.uuid, twitch)))
+          return res.redirect(303, result(path, "expired"));
+      }
+      return res.redirect(303, result(path, "open"));
+    } catch (error) {
+      if (callback || action === "login" || action === "connect")
+        return res.redirect(
+          303,
+          result(path, error instanceof MissingGame ? "ownership" : "failed"),
+        );
+      return res.status(503).end();
+    }
+  };
+}

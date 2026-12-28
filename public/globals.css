@@ -61,6 +61,35 @@
   to { transform: translateY(0); opacity: 1; }
 }
 
+/* The account dialog is its own panel. Tutorial and Rules have a separate overlay. */
+@media (prefers-reduced-motion: no-preference) {
+  .modal-layer,
+  dialog.modal-layer::backdrop {
+    transition: opacity 300ms ease-out;
+  }
+
+  .modal-panel {
+    transition: opacity 300ms ease-out, transform 300ms ease-out;
+  }
+
+  .modal-layer[data-closing],
+  dialog.modal-layer[data-closing]::backdrop {
+    opacity: 0;
+    transition: opacity 160ms ease-in;
+  }
+
+  @starting-style {
+    .modal-layer,
+    dialog.modal-layer::backdrop {
+      opacity: 0;
+    }
+
+    .modal-panel {
+      transform: translateY(-10px);
+    }
+  }
+}
+
 /* Custom focus styles */
 *:focus-visible {
   outline: 2px solid #9333ea;
