@@ -154,7 +154,9 @@ export async function minecraftIdentity(code: string, code_verifier: string) {
 }
 
 // Older users only have an ID. A missing channel name must never block login.
-export async function existingChannel(id: string) {
+export async function existingChannels(ids: string[]) {
+  const names = new Map<string, { id: string; name: string }>();
+  if (!ids.length) return names;
   try {
     const client_id = setting("NEXT_PUBLIC_TWITCH_CLIENT_ID");
     const app = await request("https://id.twitch.tv/oauth2/token", {
@@ -167,7 +169,8 @@ export async function existingChannel(id: string) {
       signal: AbortSignal.timeout(2000),
     });
     const { data } = await request(
-      "https://api.twitch.tv/helix/users?id=" + encodeURIComponent(id),
+      "https://api.twitch.tv/helix/users?" +
+        new URLSearchParams(ids.map((id) => ["id", id])),
       {
         headers: {
           Authorization: "Bearer " + app.access_token,
@@ -176,10 +179,16 @@ export async function existingChannel(id: string) {
         signal: AbortSignal.timeout(2000),
       },
     );
-    if (data?.[0]?.id === id && typeof data[0].login === "string")
-      return { id, name: data[0].login as string };
+    for (const channel of data) {
+      if (
+        ids.includes(channel.id) &&
+        typeof channel.login === "string" &&
+        channel.login
+      )
+        names.set(channel.id, { id: channel.id, name: channel.login });
+    }
   } catch {}
-  return null;
+  return names;
 }
 
 export async function twitchIdentity(code: string) {
@@ -197,6 +206,7 @@ export async function twitchIdentity(code: string) {
     data?.length !== 1 ||
     typeof data[0].id !== "string" ||
     !/^\d+$/.test(data[0].id) ||
+    typeof data[0].login !== "string" ||
     !data[0].login
   )
     throw Error("Invalid Twitch account");

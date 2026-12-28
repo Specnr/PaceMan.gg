@@ -19,15 +19,28 @@ const messages: Record<string, string> = {
   expired: "This request expired or your account changed. Please try again.",
   ownership:
     "We couldn't verify Minecraft Java Edition. Sign in with an account that owns the game and has a Java profile.",
+  "primary-conflict":
+    "That’s your primary Twitch account. Switch accounts on Twitch and try again.",
+  "same-alt":
+    "This channel is already your alternate. Switch accounts on Twitch to choose another.",
+  "alt-conflict":
+    "This channel is your alternate. Remove or change your alternate before making it primary.",
   failed: "We couldn't complete authorization. Please try again.",
 };
 
 export default function AuthModal({ onClose }: { onClose: () => void }) {
   const { account, accountError, refresh, notice, openTutorialModal } =
     useModal();
-  const { ref: dialog, dismiss } = useModalTransition<HTMLDialogElement>(onClose);
+  const { ref: dialog, dismiss } =
+    useModalTransition<HTMLDialogElement>(onClose);
   const [error, setError] = useState(messages[notice] || "");
-  const [change, setChange] = useState(false);
+  const [change, setChange] = useState<"primary" | "alt" | "remove" | null>(
+    null,
+  );
+  useEffect(
+    () => setChange(null),
+    [account?.uuid, account?.twitch?.id, account?.alt?.id],
+  );
   const [confirm, setConfirm] = useState(false);
   const [issued, setIssued] = useState<{
     uuid: string;
@@ -71,6 +84,7 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
         await dismiss(() => void refresh());
       } else {
         const { token } = await response.json();
+        setChange(null);
         setIssued({
           uuid: account.uuid,
           token,
@@ -131,6 +145,15 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
             <FontAwesomeIcon icon={faTimes} />
           </button>
         </div>
+        {!error &&
+          !change &&
+          (notice === "alt-linked" || notice === "alt-removed") && (
+            <p role="status" className="px-6 py-3 text-sm text-emerald-300">
+              {notice === "alt-linked"
+                ? "Alternate Twitch account linked."
+                : "Alternate Twitch account removed."}
+            </p>
+          )}
         {error && (
           <p role="alert" className="p-4 text-sm text-amber-200">
             {error}
@@ -208,11 +231,13 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                   {!account.banned && (
                     <button
                       type="button"
-                      onClick={() => setChange(!change)}
+                      onClick={() =>
+                        setChange(change === "primary" ? null : "primary")
+                      }
                       disabled={busy || !!token}
                       className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600"
                     >
-                      {change ? "Cancel" : "Change"}
+                      {change === "primary" ? "Cancel" : "Change"}
                     </button>
                   )}
                 </div>
@@ -224,7 +249,7 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                   Link Twitch Account
                 </button>
               )}
-              {change && account.twitch && !account.banned && (
+              {change === "primary" && account.twitch && !account.banned && (
                 <div className="space-y-2 text-sm text-gray-300">
                   <p>
                     Authorize your new streaming account on Twitch to replace
@@ -239,6 +264,118 @@ export default function AuthModal({ onClose }: { onClose: () => void }) {
                 </div>
               )}
             </form>
+            {account.twitch && (!account.banned || account.alt) && (
+              <form
+                method="post"
+                action={
+                  change === "remove"
+                    ? "/api/twitch/alt/remove"
+                    : "/api/twitch/alt/link"
+                }
+                className="space-y-3 px-6 py-4 text-sm"
+              >
+                <input type="hidden" name="returnTo" value={path} />
+                <input type="hidden" name="uuid" value={account.uuid} />
+                <input
+                  type="hidden"
+                  name="expectedPrimary"
+                  value={account.twitch.id}
+                />
+                <input
+                  type="hidden"
+                  name="expectedAlt"
+                  value={account.alt?.id ?? ""}
+                />
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="font-semibold text-base">Alternate Twitch</h3>
+                  <span className="text-xs text-gray-400">Optional</span>
+                  {!account.alt && change !== "alt" && (
+                    <button
+                      type="button"
+                      disabled={busy || !!token}
+                      onClick={() => setChange("alt")}
+                      className="ml-auto text-purple-300 hover:underline disabled:opacity-40"
+                    >
+                      + Add alt
+                    </button>
+                  )}
+                </div>
+                {account.alt && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <FontAwesomeIcon
+                      icon={faTwitch}
+                      className="text-purple-400"
+                    />
+                    <span className="break-all">
+                      {account.alt.name || "ID " + account.alt.id}
+                    </span>
+                    {!account.banned &&
+                      change !== "alt" &&
+                      change !== "remove" && (
+                        <>
+                          <button
+                            type="button"
+                            aria-label="Change alternate Twitch account"
+                            disabled={busy || !!token}
+                            onClick={() => setChange("alt")}
+                            className="ml-auto rounded-md bg-gray-700 px-3 py-1.5 hover:bg-gray-600 disabled:opacity-40"
+                          >
+                            Change
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busy || !!token}
+                            onClick={() => setChange("remove")}
+                            className="text-red-300 hover:underline disabled:opacity-40"
+                          >
+                            Remove
+                          </button>
+                        </>
+                      )}
+                  </div>
+                )}
+                {!account.banned &&
+                  (change === "alt" ||
+                    (change === "remove" && account.alt)) && (
+                    <>
+                      {change === "remove" ? (
+                        <p className="text-gray-300">
+                          Remove this alternate? Your primary channel, tracker
+                          token and past runs will stay the same.
+                        </p>
+                      ) : (
+                        <p className="text-gray-300">
+                          {account.alt
+                            ? "Authorize a new channel to replace this alternate. "
+                            : "Authorize the other channel you stream on. "}
+                          If Twitch shows your primary, switch accounts first.
+                          This channel can appear publicly with your Minecraft
+                          profile.
+                        </p>
+                      )}
+                      <div className="flex justify-end gap-4">
+                        <button type="button" onClick={() => setChange(null)}>
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={busy || !!token}
+                          className={
+                            "rounded-md px-3 py-2 font-semibold disabled:opacity-40 " +
+                            (change === "remove"
+                              ? "bg-red-700 hover:bg-red-800"
+                              : "bg-[#772ce8] hover:bg-[#6524c8]")
+                          }
+                        >
+                          {change === "remove"
+                            ? "Remove alternate"
+                            : "Continue to Twitch"}
+                        </button>
+                      </div>
+                    </>
+                  )}
+              </form>
+            )}
             {!account.banned && (
               <section className="space-y-3 p-6 text-sm">
                 <div className="flex items-center justify-between">

@@ -66,7 +66,7 @@ export default function Modal({ onClose }: { onClose: () => void }) {
             <ol className="text-gray-300 mb-4 ml-4 text-base list-outside list-decimal">
               <li>Select “Sign In” at the top of the page and use the Microsoft account that owns your Minecraft Java profile.</li>
               <br/>
-              <li>Check your Minecraft name, then link the Twitch account you stream on. Existing links carry over.</li>
+              <li>Check your Minecraft name, then link the Twitch account you stream on. Existing links carry over. If you stream on a second channel, you can authorize it under “Alternate Twitch” in My Account. This is optional.</li>
               <br/>
               <li>If your tracker is already configured, keep using your existing token. Otherwise, select “Generate Access Token”.</li>
               <br/>

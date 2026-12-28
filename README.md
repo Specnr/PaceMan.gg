@@ -45,3 +45,22 @@ random test database on 127.0.0.1, port 27017 or TEST_MONGO_PORT.
   starts at the reverse proxy. Keep the client secret server-side.
 - Verify an existing runner, a new runner, Game Pass, cancellation, and a banned
   account before switching traffic. Test both Any% and AA with a local tracker.
+
+## Alternate Twitch accounts
+
+After linking the primary, My Account offers one optional alternate. The
+same Twitch callback verifies both. POST /api/twitch/alt/link only begins
+OAuth. The session-bound, single-use flow selects the slot and the authenticated
+Helix response supplies the new ID. POST /api/twitch/alt/remove only clears
+the current alternate. Submitted IDs are stale-form checks. Neither action
+rotates a tracker token. Existing Users.alt values remain in use.
+
+Deploy the UserService change retiring /api/us/user/setalt and confirm it is
+unavailable. Forward /api/twitch/* to Next with Origin and cookies intact.
+Drain old UI instances before enabling changes. In-flight flows from an older
+version may need to be restarted. No new Twitch redirect URI is required.
+
+Run npm run test:auth against disposable loopback MongoDB. For a manual check
+use two Twitch accounts. Try selecting the primary as the alternate, cancel
+replacement, then test linking and removing the second channel. Verify the
+tracker still works with the original token and the primary is unchanged.
